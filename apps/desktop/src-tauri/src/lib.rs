@@ -10,7 +10,6 @@ pub mod geometry;
 pub mod health;
 pub mod migrate;
 pub mod platform;
-pub mod position;
 pub mod secure_store;
 mod shell;
 pub mod shortcut;

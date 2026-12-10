@@ -12,15 +12,13 @@ use crate::computer::working::{self, Part};
 use crate::config::{self, ConnectionInfo, DesktopConfig};
 use crate::daemon::{self, Daemon, RestartOutcome};
 use crate::geometry::{self, Rect};
-use crate::platform::{self, LaunchRequest, Os, WindowEffect, DOT_TITLE, PANEL_TITLE};
-use crate::position::{self, DotPosition};
+use crate::platform::{self, LaunchRequest, Os, WindowEffect, PANEL_TITLE};
 use crate::secure_store::{self, SecretStore};
 use crate::shortcut;
 use crate::status::{is_template, tray_status, TrayGlyph};
 use crate::voice::app as voice;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 use tauri::image::Image;
@@ -29,7 +27,7 @@ use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    WebviewWindowBuilder,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
 #[cfg(not(windows))]
@@ -38,17 +36,11 @@ use tauri_plugin_dialog::MessageDialogKind;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 
-pub(crate) const DOT: &str = "dot";
 pub(crate) const PANEL: &str = "panel";
 const TRAY: &str = "main";
-/// The Dot window, in points: a 66 pt black disc with the glyph, plus a 3 pt
-/// ring for its shadow. About the screen area of the earlier 64 × 84 glyph.
-const DOT_SIZE: (f64, f64) = (68.0, 68.0);
 const PANEL_SIZE: (f64, f64) = (420.0, 640.0);
 /// All placement runs in points (see `geometry`), so margins never depend on a scale factor.
 const EDGE_MARGIN: i32 = 12;
-const PANEL_GAP: i32 = 8;
-const DRAG_SETTLE: Duration = Duration::from_millis(300);
 const DAEMON_START_TIMEOUT: Duration = Duration::from_secs(20);
 /// Sent to the Dot and the panel each time the assistant this app may use starts answering (at
 /// launch or after Restart assistant): a window that was refused, or whose `connection_info` gave up
@@ -58,12 +50,9 @@ const ASSISTANT_READY: &str = "dot://assistant-ready";
 struct Shell {
     config: DesktopConfig,
     daemon: Arc<Daemon>,
-    snap: mpsc::Sender<()>,
     /// False on native Wayland, where the compositor places windows (Hyprland window rules).
     places_windows: bool,
-    /// The user hid the Dot window (S26.1); saved in `desktop.json`.
-    glyph_hidden: AtomicBool,
-    /// Where the panel was when it was last hidden, for placing it without the Dot.
+    /// Where the panel was when it was last hidden, to open it there again.
     panel_spot: Mutex<Option<(i32, i32)>>,
     /// While the panel fills the screen (S26.2): its frame before, to restore.
     full_screen: Mutex<Option<Rect>>,
@@ -74,15 +63,16 @@ struct Shell {
     memory: Mutex<Result<config::MemoryMode, String>>,
 }
 
-/// The Dot and the panel as computer control hides them during a call (S1, S5): never through
-/// `hide_panel` or `show_panel`, so the remembered spot, the full-screen frame, the glyph choice,
-/// and the keyboard focus stay as they were. Main thread only.
+/// The panel as computer control hides it during a call (S1, S5): never through `hide_panel` or
+/// `show_panel`, so the remembered spot, the full-screen frame, and the keyboard focus stay as they
+/// were. There is no Dot window: the Mascota app is the floating face now. Main thread only.
 struct ShellWindows(AppHandle);
 
 impl ShellWindows {
     fn get(&self, part: Part) -> Option<WebviewWindow> {
         self.0.get_webview_window(match part {
-            Part::Dot => DOT,
+            // The floating Dot is gone (the Mascota replaces it): nothing to find.
+            Part::Dot => return None,
             Part::Panel => PANEL,
         })
     }
@@ -126,12 +116,10 @@ impl working::Windows for ShellWindows {
     }
 
     fn glyph_hidden(&self) -> bool {
-        self.0.try_state::<Shell>().is_some_and(|shell| shell.glyph_hidden.load(Ordering::SeqCst))
+        // No floating Dot exists, so computer control never has one to bring back.
+        true
     }
 }
-
-/// The tray's glyph item, relabeled when the glyph is hidden or shown.
-struct GlyphMenuItem(MenuItem<tauri::Wry>);
 
 /// The tray's "Open" item, whose accelerator label follows the shortcut (S33.3).
 struct OpenMenuItem(MenuItem<tauri::Wry>);
@@ -145,32 +133,17 @@ const DESKTOP_OWNS_SHORTCUTS: &str =
 enum Placement {
     /// Leave it where it is: full screen, or a compositor that places windows itself.
     Keep,
-    BesideDot,
-    /// The glyph is hidden: the remembered spot or the default one on the current display.
+    /// The remembered spot, or the default one on the current display.
     Alone,
 }
 
-/// Opening the panel never depends on the Dot window being visible.
-fn panel_placement(places_windows: bool, full_screen: bool, glyph_hidden: bool) -> Placement {
+/// With no floating Dot (the Mascota replaces it) the panel is always placed on its own.
+fn panel_placement(places_windows: bool, full_screen: bool) -> Placement {
     if !places_windows || full_screen {
         Placement::Keep
-    } else if glyph_hidden {
+    } else {
         Placement::Alone
-    } else {
-        Placement::BesideDot
     }
-}
-
-fn glyph_menu_label(hidden: bool) -> &'static str {
-    if hidden {
-        "Show the Dot"
-    } else {
-        "Hide the Dot"
-    }
-}
-
-fn desktop_file(config: &DesktopConfig) -> PathBuf {
-    config.data_dir.join("desktop.json")
 }
 
 type CommandResult<T = ()> = Result<T, String>;
@@ -284,36 +257,6 @@ fn hide_panel(app: AppHandle) -> CommandResult {
     Ok(())
 }
 
-#[tauri::command]
-fn glyph_hidden(app: AppHandle) -> bool {
-    glyph_hidden_state(&app)
-}
-
-/// Hides or shows the Dot window and remembers the choice. Returns whether it is hidden.
-#[tauri::command]
-fn set_glyph_hidden(app: AppHandle, hidden: bool) -> CommandResult<bool> {
-    let shell = app.state::<Shell>();
-    position::save_glyph_hidden(&desktop_file(&shell.config), hidden).map_err(err)?;
-    shell.glyph_hidden.store(hidden, Ordering::SeqCst);
-    let dot = window(&app, DOT)?;
-    #[cfg(windows)]
-    let _change = computer::window_change();
-    if hidden {
-        dot.hide().map_err(err)?;
-    } else {
-        dot.show().map_err(err)?;
-    }
-    #[cfg(windows)]
-    computer::set_shown(&dot, !hidden)?;
-    if let Some(item) = app.try_state::<GlyphMenuItem>() {
-        item.0.set_text(glyph_menu_label(hidden)).map_err(err)?;
-    }
-    app.emit("dot://glyph", serde_json::json!({ "hidden": hidden })).map_err(err)?;
-    Ok(hidden)
-}
-
-/// Fills the work area of the panel's display, or returns to the frame before (S26.2).
-/// It stays an accessory window, never a separate macOS fullscreen Space. Returns the new state.
 #[tauri::command]
 fn set_panel_fullscreen(app: AppHandle, on: bool) -> CommandResult<bool> {
     let panel = window(&app, PANEL)?;
@@ -549,20 +492,11 @@ fn current_monitor(app: &AppHandle, monitors: &[Rect]) -> CommandResult<Option<R
     Ok(pointer.and_then(|p| geometry::monitor_for(p, monitors)).or_else(|| primary.as_ref().map(work_area)))
 }
 
-/// Keeps the Dot at exactly `DOT_SIZE` points, in case macOS or a monitor change resized it.
-fn keep_dot_size(dot: &WebviewWindow, current: Rect) -> CommandResult {
-    if (current.width, current.height) == (DOT_SIZE.0 as i32, DOT_SIZE.1 as i32) {
-        return Ok(());
-    }
-    dot.set_size(LogicalSize::new(DOT_SIZE.0, DOT_SIZE.1)).map_err(err)
-}
-
 fn place_panel(app: &AppHandle) -> CommandResult {
     let shell = app.state::<Shell>();
     let full_screen = shell.full_screen.lock().unwrap().is_some();
-    match panel_placement(shell.places_windows, full_screen, shell.glyph_hidden.load(Ordering::SeqCst)) {
+    match panel_placement(shell.places_windows, full_screen) {
         Placement::Keep => Ok(()),
-        Placement::BesideDot => place_panel_next_to_dot(app),
         Placement::Alone => place_panel_alone(app),
     }
 }
@@ -575,19 +509,6 @@ fn place_panel_alone(app: &AppHandle) -> CommandResult {
     let remembered = *app.state::<Shell>().panel_spot.lock().unwrap();
     let size = (PANEL_SIZE.0 as i32, PANEL_SIZE.1 as i32);
     move_to(&panel, geometry::place_panel_alone(remembered, size, current, EDGE_MARGIN))
-}
-
-fn place_panel_next_to_dot(app: &AppHandle) -> CommandResult {
-    let (dot, panel) = (window(app, DOT)?, window(app, PANEL)?);
-    let mut dot_rect = rect_of(&dot)?;
-    (dot_rect.width, dot_rect.height) = (DOT_SIZE.0 as i32, DOT_SIZE.1 as i32);
-    let Some(monitor) = geometry::monitor_for(dot_rect, &monitor_rects(&dot)?) else {
-        return Ok(());
-    };
-    // Both windows have fixed sizes. On Linux a panel that was never shown reports 0 × 0.
-    let size = (PANEL_SIZE.0 as i32, PANEL_SIZE.1 as i32);
-    let position = geometry::place_panel(dot_rect, size, monitor, PANEL_GAP, EDGE_MARGIN);
-    move_to(&panel, position)
 }
 
 fn show_panel(app: &AppHandle) -> CommandResult {
@@ -614,44 +535,6 @@ fn restore_panel(panel: &WebviewWindow) -> CommandResult {
         panel.set_size(LogicalSize::new(PANEL_SIZE.0, PANEL_SIZE.1)).map_err(err)?;
     }
     Ok(())
-}
-
-/// Snaps the Dot to the nearest edge and persists the position.
-fn snap_dot(app: &AppHandle) -> CommandResult {
-    let dot = window(app, DOT)?;
-    let mut current = rect_of(&dot)?;
-    keep_dot_size(&dot, current)?;
-    (current.width, current.height) = (DOT_SIZE.0 as i32, DOT_SIZE.1 as i32);
-    let (x, y) = geometry::snap_to_edge(current, &monitor_rects(&dot)?, EDGE_MARGIN);
-    if (x, y) != (current.x, current.y) {
-        move_to(&dot, (x, y))?;
-    }
-    let shell = app.state::<Shell>();
-    position::save(&desktop_file(&shell.config), DotPosition { x, y }).map_err(err)?;
-    if window(app, PANEL)?.is_visible().unwrap_or(false) {
-        place_panel(app)?;
-    }
-    Ok(())
-}
-
-/// Runs `snap_dot` once the Dot has stopped moving for `DRAG_SETTLE`.
-fn spawn_snapper(app: AppHandle) -> mpsc::Sender<()> {
-    let (tx, rx) = mpsc::channel::<()>();
-    thread::spawn(move || {
-        while rx.recv().is_ok() {
-            loop {
-                match rx.recv_timeout(DRAG_SETTLE) {
-                    Ok(()) => continue,
-                    Err(mpsc::RecvTimeoutError::Timeout) => break,
-                    Err(mpsc::RecvTimeoutError::Disconnected) => return,
-                }
-            }
-            if let Err(error) = snap_dot(&app) {
-                eprintln!("nexo-dot: cannot snap the Dot: {error}");
-            }
-        }
-    });
-    tx
 }
 
 /// The material the panel asks the window system for, as a pure decision so every OS can test it
@@ -701,35 +584,7 @@ fn set_panel_clear(app: AppHandle, clear: bool) -> CommandResult<()> {
     window(&app, PANEL)?.set_effects(effects).map_err(err)
 }
 
-fn build_windows(
-    app: &AppHandle,
-    config: &DesktopConfig,
-    places_windows: bool,
-    glyph_hidden: bool,
-) -> tauri::Result<()> {
-    let dot = WebviewWindowBuilder::new(app, DOT, WebviewUrl::App("index.html?surface=dot".into()))
-        .data_directory(config::webview_dir(&config.data_dir))
-        .title(DOT_TITLE)
-        .inner_size(DOT_SIZE.0, DOT_SIZE.1)
-        .transparent(true)
-        .decorations(false)
-        .always_on_top(true)
-        .resizable(false)
-        .skip_taskbar(true)
-        .visible_on_all_workspaces(true)
-        .shadow(false)
-        .visible(false);
-    #[cfg(target_os = "macos")]
-    let dot = dot.accept_first_mouse(true);
-    // GTK sizes a non-resizable window to its content (200 × 200 in an X11 test), so on Linux
-    // the Dot stays resizable and equal minimum and maximum sizes pin it at DOT_SIZE.
-    #[cfg(target_os = "linux")]
-    let dot = dot.resizable(true).min_inner_size(DOT_SIZE.0, DOT_SIZE.1).max_inner_size(DOT_SIZE.0, DOT_SIZE.1);
-    #[cfg(windows)]
-    let dot = dot.minimizable(false);
-    let dot = dot.build()?;
-    #[cfg(windows)]
-    crate::computer::win::record_call_window(Part::Dot, dot.hwnd()?.0);
+fn build_windows(app: &AppHandle, config: &DesktopConfig) -> tauri::Result<()> {
     // The backdrop is resolved once here and threaded into both the panel URL and the window
     // material, so the UI's own background and the system backdrop can never disagree.
     let effect = Os::CURRENT.panel_effect(platform::WindowsBackdrop::current());
@@ -756,31 +611,6 @@ fn build_windows(
     #[cfg(not(windows))]
     panel.build()?;
 
-    if !places_windows {
-        // Native Wayland ignores positions; Hyprland window rules place and pin the Dot.
-        if !glyph_hidden {
-            dot.show()?;
-        }
-        return Ok(());
-    }
-
-    // Restore the saved position (re-snapped in case the monitors changed), or
-    // default to the right edge of the primary monitor, vertically centered.
-    // Everything is in points: before it is shown, the window may sit on a
-    // monitor with another scale factor than the one it is moved to.
-    let monitors = monitor_rects(&dot).unwrap_or_default();
-    let size = (DOT_SIZE.0 as i32, DOT_SIZE.1 as i32);
-    let primary = app.primary_monitor()?.as_ref().map(work_area);
-    let saved = position::load(&desktop_file(config)).map(|p| (p.x, p.y));
-    if let Some((x, y)) = geometry::initial_dot_position(saved, size, &monitors, primary, EDGE_MARGIN) {
-        dot.set_position(LogicalPosition::new(f64::from(x), f64::from(y)))?;
-    }
-    // Set the size again once the window is in place, so it is exactly DOT_SIZE points there.
-    dot.set_size(LogicalSize::new(DOT_SIZE.0, DOT_SIZE.1))?;
-    // A hidden glyph stays placed, ready for "Show the Dot".
-    if !glyph_hidden {
-        dot.show()?;
-    }
     Ok(())
 }
 
@@ -792,13 +622,12 @@ fn conversations_on(value: Option<&str>) -> bool {
 /// The tray menu, top to bottom (`-` is a separator). "New conversation" only exists with the
 /// conversations list on; in the single continuous chat there is nothing new to start.
 /// "Stop computer control" and "Yolo mode" exist where computer control does (macOS, S24.3, S24.9).
-/// "glyph" hides or shows the floating Dot (S26.1).
 fn tray_menu_ids(conversations: bool, computer_control: bool) -> Vec<&'static str> {
     let mut ids = vec!["open"];
     if conversations {
         ids.push("new");
     }
-    ids.extend(["browser", "glyph"]);
+    ids.push("browser");
     if computer_control {
         ids.extend(["computer-stop", "computer-yolo"]);
     }
@@ -806,7 +635,7 @@ fn tray_menu_ids(conversations: bool, computer_control: bool) -> Vec<&'static st
     ids
 }
 
-fn build_tray(app: &AppHandle, config: &DesktopConfig, glyph_hidden: bool) -> tauri::Result<TrayIcon> {
+fn build_tray(app: &AppHandle, config: &DesktopConfig) -> tauri::Result<TrayIcon> {
     let autostart = app.autolaunch().is_enabled().unwrap_or(false);
     // The accelerator is only a label here; an unparsable one must not break the menu.
     let open = MenuItem::with_id(app, "open", "Open", true, Some(config.shortcut.as_str()))
@@ -819,11 +648,6 @@ fn build_tray(app: &AppHandle, config: &DesktopConfig, glyph_hidden: bool) -> ta
             "open" => menu.append(&open)?,
             "new" => menu.append(&MenuItem::with_id(app, "new", "New conversation", true, None::<&str>)?)?,
             "browser" => menu.append(&MenuItem::with_id(app, "browser", "Open in browser", true, None::<&str>)?)?,
-            "glyph" => {
-                let item = MenuItem::with_id(app, "glyph", glyph_menu_label(glyph_hidden), true, None::<&str>)?;
-                menu.append(&item)?;
-                app.manage(GlyphMenuItem(item));
-            }
             "computer-stop" => menu.append(&MenuItem::with_id(
                 app,
                 "computer-stop",
@@ -863,7 +687,6 @@ fn build_tray(app: &AppHandle, config: &DesktopConfig, glyph_hidden: bool) -> ta
                 "open" => show_panel(app),
                 "new" => show_panel(app).and_then(|()| app.emit("dot://new-conversation", ()).map_err(err)),
                 "browser" => open_in_browser(app),
-                "glyph" => set_glyph_hidden(app.clone(), !glyph_hidden_state(app)).map(|_| ()),
                 "computer-stop" => {
                     computer::stop(app, Reason::Stopped);
                     Ok(())
@@ -888,10 +711,6 @@ fn build_tray(app: &AppHandle, config: &DesktopConfig, glyph_hidden: bool) -> ta
             }
         })
         .build(app)
-}
-
-fn glyph_hidden_state(app: &AppHandle) -> bool {
-    app.state::<Shell>().glyph_hidden.load(Ordering::SeqCst)
 }
 
 fn show_message(app: &AppHandle, kind: MessageDialogKind, text: &str) {
@@ -1057,8 +876,6 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
             toggle_panel,
             hide_panel,
             set_dot_state,
-            glyph_hidden,
-            set_glyph_hidden,
             set_panel_fullscreen,
             set_panel_clear,
             shortcut_get,
@@ -1125,13 +942,10 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
                     }
                 }
             });
-            let glyph_hidden = position::load_glyph_hidden(&desktop_file(&config));
             app.manage(Shell {
                 config: config.clone(),
                 daemon,
-                snap: spawn_snapper(handle.clone()),
                 places_windows,
-                glyph_hidden: AtomicBool::new(glyph_hidden),
                 panel_spot: Mutex::new(None),
                 full_screen: Mutex::new(None),
                 shortcut: Mutex::new(None),
@@ -1147,8 +961,8 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
             // built, and the UI calls `set_dot_state` as soon as it runs, which needs `tray_by_id`
             // to find one. Building the tray second lost that race and the UI reported
             // "tray icon is missing" while the tray appeared a moment later anyway.
-            build_tray(&handle, &config, glyph_hidden)?;
-            build_windows(&handle, &config, places_windows, glyph_hidden)?;
+            build_tray(&handle, &config)?;
+            build_windows(&handle, &config)?;
             if places_windows {
                 let bound = register_shortcut(&handle, &config.shortcut);
                 match &bound {
@@ -1156,13 +970,6 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
                     None => unlabel_tray_open(&handle),
                 }
                 *app.state::<Shell>().shortcut.lock().unwrap() = bound;
-                let snap = app.state::<Shell>().snap.clone();
-                window(&handle, DOT)?.on_window_event(move |event| {
-                    // A move, or a new monitor scale, re-snaps the Dot and restores its size.
-                    if let WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. } = event {
-                        let _ = snap.send(());
-                    }
-                });
             } else {
                 eprintln!(
                     "nexo-dot: native Wayland: the desktop places the windows and owns shortcuts; bind `nexo-dot --toggle` (docs/linux-testing.md)"
@@ -1197,7 +1004,7 @@ mod tests {
     fn tray_hides_new_conversation_in_the_single_chat() {
         assert_eq!(
             tray_menu_ids(false, false),
-            vec!["open", "browser", "glyph", "-", "restart", "autostart", "-", "quit"]
+            vec!["open", "browser", "-", "restart", "autostart", "-", "quit"]
         );
     }
 
@@ -1205,7 +1012,7 @@ mod tests {
     fn tray_shows_new_conversation_with_the_conversations_list() {
         assert_eq!(
             tray_menu_ids(true, false),
-            vec!["open", "new", "browser", "glyph", "-", "restart", "autostart", "-", "quit"]
+            vec!["open", "new", "browser", "-", "restart", "autostart", "-", "quit"]
         );
     }
 
@@ -1213,25 +1020,25 @@ mod tests {
     fn tray_offers_stop_computer_control_where_it_exists() {
         assert_eq!(
             tray_menu_ids(false, true),
-            vec!["open", "browser", "glyph", "computer-stop", "computer-yolo", "-", "restart", "autostart", "-", "quit"]
+            vec!["open", "browser", "computer-stop", "computer-yolo", "-", "restart", "autostart", "-", "quit"]
         );
     }
 
     #[test]
-    fn the_glyph_item_offers_the_opposite_of_its_state() {
-        assert_eq!(glyph_menu_label(false), "Hide the Dot");
-        assert_eq!(glyph_menu_label(true), "Show the Dot");
+    fn the_panel_is_always_placed_on_its_own_unless_full_screen_or_the_compositor_places_it() {
+        // `toggle_panel` (the shortcut) and the tray's Open both go through `show_panel`.
+        assert_eq!(panel_placement(true, false), Placement::Alone);
+        // Full screen keeps its frame; native Wayland leaves placement to the compositor.
+        assert_eq!(panel_placement(true, true), Placement::Keep);
+        assert_eq!(panel_placement(false, false), Placement::Keep);
     }
 
     #[test]
-    fn shortcut_and_tray_open_place_the_panel_without_the_glyph_when_it_is_hidden() {
-        // `toggle_panel` (the shortcut) and the tray's Open both go through `show_panel`.
-        assert_eq!(panel_placement(true, false, false), Placement::BesideDot);
-        assert_eq!(panel_placement(true, false, true), Placement::Alone);
-        // Full screen keeps its frame; native Wayland leaves placement to the compositor.
-        assert_eq!(panel_placement(true, true, true), Placement::Keep);
-        assert_eq!(panel_placement(true, true, false), Placement::Keep);
-        assert_eq!(panel_placement(false, false, true), Placement::Keep);
+    fn there_is_no_floating_dot_window_or_glyph_command() {
+        let build = include_str!("../build.rs");
+        let capabilities = include_str!("../capabilities/default.json");
+        assert!(!build.contains("glyph_hidden"));
+        assert!(!capabilities.contains("glyph"));
     }
 
     #[test]

@@ -7,8 +7,6 @@ const COMMANDS: &[&str] = &[
     "toggle_panel",
     "hide_panel",
     "set_dot_state",
-    "glyph_hidden",
-    "set_glyph_hidden",
     "set_panel_fullscreen",
     "set_panel_clear",
     "computer_endpoint",
