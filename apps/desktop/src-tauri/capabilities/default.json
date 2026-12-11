@@ -3,8 +3,8 @@
 	"capabilities": [
 		{
 			"identifier": "default",
-			"description": "What the Dot and panel UI may call: event listening, Dot dragging, opening web pages (sign-in), the shell commands (hiding the glyph and the full-screen panel included), and the computer-control commands (yolo mode included: its native confirmation decides).",
-			"windows": ["dot", "panel"],
+			"description": "What the panel UI may call: event listening, opening web pages (sign-in), the shell commands (the full-screen panel included), and the computer-control commands (yolo mode included: its native confirmation decides).",
+			"windows": ["panel"],
 			"permissions": [
 				"core:event:allow-listen",
 				"core:event:allow-unlisten",
@@ -14,8 +14,6 @@
 				"allow-toggle-panel",
 				"allow-hide-panel",
 				"allow-set-dot-state",
-				"allow-glyph-hidden",
-				"allow-set-glyph-hidden",
 				"allow-set-panel-fullscreen",
 				"allow-computer-endpoint",
 				"allow-computer-permissions",
@@ -27,7 +25,7 @@
 		},
 		{
 			"identifier": "voice",
-			"description": "Voice input (S30.1, S30.5): the panel's mic button records and transcribes natively, and the panel downloads, cancels, and removes the optional local voice model; the Dot never records.",
+			"description": "Voice input (S30.1, S30.5): the panel's mic button records and transcribes natively, and the panel downloads, cancels, and removes the optional local voice model.",
 			"windows": ["panel"],
 			"permissions": [
 				"allow-voice-status",
@@ -42,7 +40,7 @@
 		},
 		{
 			"identifier": "settings",
-			"description": "The panel's Settings screen (S33, SW9): read and change the shortcut that opens the panel and the assistant's memory mode; the Dot never changes either.",
+			"description": "The panel's Settings screen (S33, SW9): read and change the shortcut that opens the panel and the assistant's memory mode.",
 			"windows": ["panel"],
 			"permissions": [
 				"allow-shortcut-get",
@@ -54,14 +52,14 @@
 		},
 		{
 			"identifier": "connectors",
-			"description": "Connector changes from the panel (S25.2): sent to the daemon over the app's private channel on behalf of the panel's window; the Dot and the web page cannot make them.",
+			"description": "Connector changes from the panel (S25.2): sent to the daemon over the app's private channel on behalf of the panel's window; the web page cannot make them.",
 			"windows": ["panel"],
 			"permissions": ["allow-connector-command"]
 		},
 		{
 			"identifier": "temas",
 			"description": "Temas compartidos de Nexo World (@nexo/theme): leer, guardar y vigilar la carpeta común de temas; su alcance lo da setup (temas.rs), no este archivo.",
-			"windows": ["dot", "panel"],
+			"windows": ["panel"],
 			"permissions": [
 				"fs:allow-read-dir",
 				"fs:allow-read-text-file",

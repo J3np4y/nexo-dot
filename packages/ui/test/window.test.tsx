@@ -8,7 +8,6 @@ import { type DotState, initialState } from "../src/store.ts";
 /** Hide the Dot and full-screen chat (S26), through the panel and its mocked Tauri commands. */
 const h = vi.hoisted(() => ({
 	tauri: true,
-	glyphHidden: false,
 	fullscreen: false,
 	computer: { active: false } as unknown,
 	invoke: vi.fn(),
@@ -51,7 +50,6 @@ const chat = (container: HTMLElement) => container.querySelector(".chat");
 
 beforeEach(() => {
 	h.tauri = true;
-	h.glyphHidden = false;
 	h.fullscreen = false;
 	h.computer = { active: false };
 	h.listeners.clear();
@@ -60,11 +58,6 @@ beforeEach(() => {
 		switch (command) {
 			case "connection_info":
 				return new Promise(() => {});
-			case "glyph_hidden":
-				return h.glyphHidden;
-			case "set_glyph_hidden":
-				h.glyphHidden = args?.hidden === true;
-				return h.glyphHidden;
 			case "set_panel_fullscreen":
 				h.fullscreen = args?.on === true;
 				return h.fullscreen;
@@ -80,35 +73,23 @@ afterEach(() => {
 	window.history.replaceState(null, "", "/");
 });
 
-describe("hide the glyph (S26.1)", () => {
-	it("the panel header hides the glyph and then offers to show it again", async () => {
+describe("no floating glyph (Mascota replaces it)", () => {
+	it("the panel header has no glyph button and calls no glyph command", async () => {
 		await renderApp("?surface=panel");
-		await waitFor(() => expect(invoked("glyph_hidden")).toHaveLength(1));
-		await userEvent.click(await screen.findByRole("button", { name: "Hide the Dot" }));
-		expect(h.invoke).toHaveBeenCalledWith("set_glyph_hidden", { hidden: true });
-
-		const show = await screen.findByRole("button", { name: "Show the Dot" });
-		expect(show).toHaveAttribute("title", "Show the Dot");
-		await userEvent.click(show);
-		expect(lastArgs("set_glyph_hidden")).toEqual({ hidden: false });
-		await screen.findByRole("button", { name: "Hide the Dot" });
+		await screen.findByRole("button", { name: "Full screen" });
+		expect(screen.queryByRole("button", { name: /the Dot/ })).toBeNull();
+		expect(invoked("glyph_hidden")).toHaveLength(0);
+		expect(h.listeners.has("dot://glyph")).toBe(false);
 	});
 
-	it("starts from the remembered choice and follows the tray", async () => {
-		h.glyphHidden = true;
+	it("the panel still reports the assistant state, which drives the tray icon", async () => {
 		await renderApp("?surface=panel");
-		await screen.findByRole("button", { name: "Show the Dot" });
-
-		await waitFor(() => expect(h.listeners.has("dot://glyph")).toBe(true));
-		await act(async () => h.listeners.get("dot://glyph")?.({ payload: { hidden: false } }));
-		await screen.findByRole("button", { name: "Hide the Dot" });
+		await waitFor(() => expect(invoked("set_dot_state")).toHaveLength(1));
 	});
 
-	it("keeps the computer-control banner, yolo included, while the glyph is hidden", async () => {
-		h.glyphHidden = true;
+	it("keeps the computer-control banner, yolo included", async () => {
 		h.computer = { active: true, endsAt: Date.now() + 60_000, yolo: true };
 		await renderApp("?surface=panel");
-		await screen.findByRole("button", { name: "Show the Dot" });
 		const banner = await screen.findByRole("region", { name: "Computer control" });
 		expect(banner).toHaveTextContent(/yolo/i);
 	});
@@ -179,20 +160,12 @@ describe("full-screen chat (S26.2)", () => {
 });
 
 describe("outside the desktop panel", () => {
-	it("the web page shows neither the full-screen nor the glyph button and calls nothing", async () => {
+	it("the web page shows no full-screen button and calls nothing", async () => {
 		h.tauri = false;
 		await renderApp("?#token=web-key");
 		await screen.findByRole("textbox", { name: "Message" });
 		expect(screen.queryByRole("button", { name: "Full screen" })).toBeNull();
-		expect(screen.queryByRole("button", { name: /the glyph/ })).toBeNull();
 		fireEvent.keyDown(window, { key: "F", metaKey: true, shiftKey: true });
 		expect(h.invoke).not.toHaveBeenCalled();
-	});
-
-	it("the Dot window loads no panel controls", async () => {
-		await renderApp("?surface=dot");
-		await new Promise((resolve) => setTimeout(resolve, 20));
-		expect(invoked("glyph_hidden")).toHaveLength(0);
-		expect(screen.queryByRole("button", { name: "Full screen" })).toBeNull();
 	});
 });

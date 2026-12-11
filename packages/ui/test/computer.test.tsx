@@ -162,13 +162,6 @@ describe("registering the helper (S24.7, L61)", () => {
 		expect(screen.queryByRole("listitem", { name: "Computer" })).toBeNull();
 	});
 
-	it("the Dot window does not register it; only the panel does", async () => {
-		await renderApp("?surface=dot");
-		await new Promise((resolve) => setTimeout(resolve, 20));
-		expect(invoked("computer_endpoint")).toHaveLength(0);
-		expect(registrations()).toHaveLength(0);
-	});
-
 	it("the web page never offers computer control, even when the daemon lists it", async () => {
 		h.tauri = false;
 		h.state = connectorsOpen([notion, computerEntry()]);
@@ -267,22 +260,6 @@ describe("while the assistant controls the Mac (S24.6)", () => {
 		await renderApp("?surface=panel");
 		const banner = await screen.findByRole("region", { name: "Computer control" });
 		expect(banner).toHaveTextContent("Controlling your Mac · 25:00 left");
-	});
-
-	it("the glyph shows the in-control state and goes back when the session ends", async () => {
-		await renderApp("?surface=dot");
-		const dot = screen.getByRole("button");
-		expect(dot.querySelector(".glyph")).toHaveClass("glyph-idle");
-
-		await emitState({ active: true, endsAt: Date.now() + 60_000, reason: "granted" });
-		expect(dot).toHaveAccessibleName("Nexo Dot: controlling your Mac");
-		expect(dot).toHaveClass("dot-in_control");
-		expect(dot.querySelector(".glyph")).toHaveClass("glyph-control");
-
-		await emitState({ active: false, reason: "panic" });
-		expect(dot).toHaveAccessibleName("Nexo Dot: ready");
-		expect(dot).not.toHaveClass("dot-in_control");
-		expect(dot.querySelector(".glyph")).toHaveClass("glyph-idle");
 	});
 
 	it("styles the in-control glyph and the banner with the site's tokens", () => {
@@ -473,18 +450,6 @@ describe("yolo mode (S24.9)", () => {
 		expect(within(banner).getByText("Yolo")).toBeInTheDocument();
 		await emitState({ active: true, endsAt: Date.now() + 60_000, yolo: false });
 		expect(within(banner).queryByText("Yolo")).toBeNull();
-	});
-
-	it("the glyph's rim turns amber while yolo mode is on, with no separate mark", async () => {
-		await renderApp("?surface=dot");
-		const dot = screen.getByRole("button");
-		await emitState({ active: true, endsAt: Date.now() + 60_000, yolo: true });
-		expect(dot).toHaveClass("dot-in_control", "dot-yolo");
-		expect(dot).toHaveAccessibleName("Nexo Dot: controlling your Mac, yolo mode on");
-		expect(dot.querySelector(".dot-yolo-mark")).toBeNull();
-
-		await emitState({ active: true, endsAt: Date.now() + 60_000, yolo: false });
-		expect(dot).not.toHaveClass("dot-yolo");
 	});
 
 	it("styles the yolo marker and switch with the site's tokens", () => {

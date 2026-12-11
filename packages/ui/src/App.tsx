@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ConnectionInfo, tokenFromLocation } from "./client.ts";
 import { ChatSurface } from "./components/ChatSurface.tsx";
 import type { ComputerControls } from "./components/Computer.tsx";
-import { DotSurface } from "./components/DotSurface.tsx";
 import { GlowSurface } from "./components/GlowSurface.tsx";
 import { computerPermissions, requestComputerPermission, setComputerYolo, stopComputer } from "./computer.ts";
 import {
@@ -13,8 +12,6 @@ import {
 	inDesktop,
 	onDesktopEvent,
 	setDotState,
-	startDragging,
-	togglePanel,
 } from "./desktop.ts";
 import { isWindows } from "./shortcut.ts";
 import { createUploader } from "./uploads.ts";
@@ -23,11 +20,11 @@ import { useDot } from "./useDot.ts";
 import { usePanelWindow } from "./usePanelWindow.ts";
 import { applyWindowOpacity, windowOpacity } from "./window-opacity.ts";
 
-type Surface = "dot" | "panel" | "web";
+type Surface = "panel" | "web";
 
 function currentSurface(): Surface | "glow" {
 	const surface = new URLSearchParams(window.location.search).get("surface");
-	return surface === "dot" || surface === "panel" || surface === "glow" ? surface : "web";
+	return surface === "panel" || surface === "glow" ? surface : "web";
 }
 
 /**
@@ -88,7 +85,7 @@ function Assistant({ surface }: { surface: Surface }) {
 		},
 		[clientId, dispatch],
 	);
-	// The panel's own window (S26): hide the glyph, full screen.
+	// The panel's own window (S26): full screen.
 	const panel = usePanelWindow(desktop && surface === "panel");
 	const fullscreenNow = panel.fullscreenNow;
 	const setFullscreen = panel.controls.setFullscreen;
@@ -140,8 +137,9 @@ function Assistant({ surface }: { surface: Surface }) {
 		else setMissingToken(true);
 	}, []);
 
+	// The tray icon and tooltip follow the assistant's state; the panel (always loaded) reports it.
 	useEffect(() => {
-		if (surface === "dot") setDotState(state.agentState);
+		if (surface === "panel") setDotState(state.agentState);
 	}, [surface, state.agentState]);
 
 	useEffect(() => {
@@ -181,18 +179,6 @@ function Assistant({ surface }: { surface: Surface }) {
 		applyWindowOpacity(windowOpacity());
 	}, [surface]);
 
-	if (surface === "dot") {
-		return (
-			<DotSurface
-				agentState={state.agentState}
-				connected={state.connection === "open"}
-				inControl={computerSession !== undefined}
-				yolo={yolo !== undefined}
-				toggle={togglePanel}
-				startDrag={() => void startDragging()}
-			/>
-		);
-	}
 	if (unreachable !== undefined || missingToken) {
 		return (
 			<div className="chat chat-web">

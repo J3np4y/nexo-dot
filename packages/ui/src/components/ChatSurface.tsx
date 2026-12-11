@@ -20,8 +20,6 @@ import {
 	ConversationsIcon,
 	DotGlyph,
 	ExpandIcon,
-	EyeIcon,
-	EyeOffIcon,
 	MinusIcon,
 	MoreIcon,
 	PlusIcon,
@@ -265,7 +263,6 @@ export function ChatSurface({
 									<span>Settings</span>
 								</button>
 							) : null}
-							{panelWindow ? <GlyphButton controls={panelWindow} /> : null}
 						</div>
 					</div>
 					{panelWindow ? <FullscreenButton controls={panelWindow} /> : null}
@@ -530,22 +527,6 @@ function MuteButton({ voice }: { voice: VoiceControls }) {
 			onClick={() => voice.setMuted(!voice.muted)}
 		>
 			{voice.muted ? <SpeakerOffIcon /> : <SpeakerIcon />}
-		</button>
-	);
-}
-
-function GlyphButton({ controls }: { controls: PanelWindowControls }) {
-	const label = controls.glyphHidden ? "Show the Dot" : "Hide the Dot";
-	return (
-		<button
-			type="button"
-			className="icon"
-			aria-label={label}
-			title={label}
-			onClick={() => controls.setGlyphHidden(!controls.glyphHidden)}
-		>
-			{controls.glyphHidden ? <EyeIcon /> : <EyeOffIcon />}
-			<span>{label}</span>
 		</button>
 	);
 }
