@@ -81,6 +81,14 @@ const MODELS: Rec[] = [
 for (const m of MODELS)
 	if ((process.env.FAKE_AGENT_PAID_MODELS ?? "").split(",").includes(String(m.id)))
 		m.cost = { input: 3, output: 15 };
+// FAKE_AGENT_OPENROUTER: adds OpenRouter models, free and paid.
+if (process.env.FAKE_AGENT_OPENROUTER)
+	for (const [id, price] of [
+		["a/free:free", 0],
+		["b/no-tools:free", 0],
+		["c/paid", 3],
+	] as const)
+		MODELS.push({ id, name: id, provider: "openrouter", cost: { input: price, output: price } });
 let model = MODELS[0] as Rec;
 let thinkingLevel = "medium";
 
@@ -242,6 +250,21 @@ function assistantText(text: string): void {
 	remember({ role: "assistant", content: text });
 }
 
+function cutAnswer(): void {
+	const message = {
+		role: "assistant",
+		content: [{ type: "text", text: "Half an ans" }],
+		stopReason: "error",
+		errorMessage: "429 Too Many Requests",
+	};
+	out({ type: "message_start", message });
+	out({
+		type: "message_update",
+		assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Half an ans" },
+	});
+	out({ type: "message_end", message });
+}
+
 function emitQueue(): void {
 	out({ type: "queue_update", steering: [...queue.steering], followUp: [...queue.followUp] });
 }
@@ -314,6 +337,21 @@ async function runPrompt(text: string, images?: Rec[]) {
 	// Models listed here fail every answer, like a free model that is down or rate limited.
 	if ((process.env.FAKE_AGENT_FAILING_MODELS ?? "").split(",").includes(String(model.id))) {
 		endedAnswer("error", "429 Too Many Requests");
+		return endRun();
+	}
+	// These models write part of an answer and then fail, like a quota that runs out.
+	if ((process.env.FAKE_AGENT_CUT_MODELS ?? "").split(",").includes(String(model.id))) {
+		if (text.startsWith("tool")) {
+			out({ type: "tool_execution_start", toolCallId: "t1", toolName: "read", args: { path: "a" } });
+			out({ type: "tool_execution_end", toolCallId: "t1", toolName: "read", args: { path: "a" } });
+		}
+		cutAnswer();
+		return endRun();
+	}
+	// The engine retries the same model by itself within the run.
+	if (text === "blip") {
+		cutAnswer();
+		assistantText("Echo: blip");
 		return endRun();
 	}
 	if (text === "fail") {

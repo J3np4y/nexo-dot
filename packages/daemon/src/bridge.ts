@@ -29,6 +29,7 @@ import type { ConnectorManager, ConnectorRefusal } from "./connectors.ts";
 import {
 	archiveConversation,
 	conversationIdOf,
+	DOT_PROMPT,
 	type HistoryPage,
 	listConversations,
 	pageHistory,
@@ -130,6 +131,8 @@ type PendingAsk = {
 };
 const REMEMBERED_REQUEST_IDS = 500;
 const ANSWER_FAILED = "Something went wrong while answering. Please try again.";
+/** Asked instead of the message itself when tools already ran, so their actions are not done twice. */
+const CONTINUE_PROMPT = `${DOT_PROMPT} The previous model failed half way. Continue my last request from where it stopped, and do not repeat actions already done.`;
 const HISTORY_PAGE = 100;
 
 /**
@@ -168,7 +171,11 @@ export class DotBridge {
 	private readonly failedModels = new Set<string>();
 	/** Free OpenRouter models that use tools: the only OpenRouter ones the chat falls back to (L24). */
 	readonly toolModels: ToolModels;
-	private fallbackPending = false;
+	/** The answer that failed and has not been replaced yet; its partial text stays on screen. */
+	private failedAnswer: { messageId: string; text: string } | undefined;
+	/** The next text replaces the partial one instead of adding to it. */
+	private replacePartial = false;
+	private ranTools = false;
 	private readonly modelHealth: ModelHealth;
 	/** The engine echoes a retried message; the chat already shows it. */
 	private hideNextUserMessage = false;
@@ -422,6 +429,7 @@ export class DotBridge {
 				// Slash commands are typed alone; a message with files always goes to the assistant.
 				if (files.length === 0 && (await this.openScreen(client, message.text))) return;
 				await this.switching;
+				if (!this.supervisor.busy) await this.leaveSetAsideModel();
 				this.interrupted = false;
 				const busy = this.supervisor.busy;
 				const prompt =
@@ -435,6 +443,8 @@ export class DotBridge {
 				if (!busy) {
 					this.lastPrompt = prompt;
 					this.failedModels.clear();
+					this.failedAnswer = undefined;
+					this.ranTools = false;
 				}
 				this.sending += 1;
 				try {
@@ -457,6 +467,8 @@ export class DotBridge {
 				return;
 			case "abort":
 				if (this.supervisor.busy) this.stopRequested = true;
+				// Also stops a retry with another model that is about to start.
+				this.lastPrompt = undefined;
 				await this.supervisor.request({ type: "abort" });
 				return;
 			case "ui_response": {
@@ -942,7 +954,10 @@ export class DotBridge {
 		const store = this.requireProfiles();
 		const { profiles, active } = store.list();
 		const models = await this.supervisor.request({ type: "get_available_models" }).then(
-			(response) => toModelOptions(response.data),
+			(response) => {
+				const listed = new Set(this.listedModels(response.data).map((m) => `${m.provider}/${m.id}`));
+				return toModelOptions(response.data).filter((m) => listed.has(`${m.provider}/${m.id}`));
+			},
 			() => [],
 		);
 		return {
@@ -1008,7 +1023,7 @@ export class DotBridge {
 	 */
 	private async setModel(client: BridgeClient, message: Extract<ClientMessage, { type: "model_set" }>) {
 		const available = await this.supervisor.request({ type: "get_available_models" });
-		const model = toModelChoices(available.data).find(
+		const model = this.listedModels(available.data).find(
 			(m) => m.provider === message.provider && m.id === message.id,
 		);
 		if (!model) {
@@ -1030,6 +1045,8 @@ export class DotBridge {
 		const route: RoleRoute = { model: `${model.provider}/${model.id}` };
 		if (message.thinking) route.thinking = message.thinking;
 		await this.options.profiles?.setDefaultModel(route);
+		// Picked by hand: ask it again even if it failed lately.
+		this.modelHealth.forget(`${model.provider}/${model.id}`);
 		const outcome = await this.liveSwitch.switchTo(route);
 		if (outcome === "failed") {
 			this.deliver(client, {
@@ -1051,7 +1068,7 @@ export class DotBridge {
 		]);
 		const choices = toModelChoices(available.data);
 		const groups: ModelGroup[] = [];
-		for (const model of choices) {
+		for (const model of this.listedModels(available.data)) {
 			let group = groups.find((g) => g.provider === model.provider);
 			if (!group) {
 				const name = accounts.get(model.provider) ?? model.provider;
@@ -1100,21 +1117,70 @@ export class DotBridge {
 			.catch((error: Error) => this.log(`could not list models: ${error.message}`));
 	}
 
+	/** The models the lists offer: OpenRouter's only when free and able to use tools (L24). */
+	private listedModels(data: unknown): ReturnType<typeof toModelChoices> {
+		const free = noPayPerUse(data);
+		return withTools(toModelChoices(data), this.toolModels.known()).filter(
+			(m) => m.provider !== "openrouter" || free.has(`${m.provider}/${m.id}`),
+		);
+	}
+
+	/** The models Dot may move on to by itself (L18, L24), best first. */
+	private async fallbackModels(current?: string): Promise<ReturnType<typeof toModelChoices>> {
+		const available = await this.supervisor.request({ type: "get_available_models" });
+		const allowed = noPayPerUse(available.data);
+		return withTools(
+			this.modelHealth.order(toModelChoices(available.data), current),
+			this.toolModels.known(),
+		).filter((m) => allowed.has(`${m.provider}/${m.id}`));
+	}
+
+	/** A new message is not asked first to a model that failed lately (out of quota, down). */
+	private async leaveSetAsideModel(): Promise<void> {
+		try {
+			const running = await this.runningModel();
+			const key = running ? `${running.provider}/${running.id}` : undefined;
+			if (!key || !this.modelHealth.failedAt(key)) return;
+			const next = (await this.fallbackModels(key)).find(
+				(m) => !this.modelHealth.failedAt(`${m.provider}/${m.id}`),
+			);
+			if (!next) return;
+			const outcome = await this.liveSwitch.switchTo({ model: `${next.provider}/${next.id}` });
+			if (outcome !== "switched") return;
+			this.broadcast({
+				type: "toast",
+				level: "info",
+				message: `${running?.id} did not answer earlier; using ${next.name}.`,
+			});
+			this.afterModelSwitch();
+		} catch (error) {
+			this.log(`could not leave a set-aside model: ${(error as Error).message}`);
+		}
+	}
+
+	/** Ends the failed answer: what it wrote stays, with the error or as stopped. */
+	private closeFailedAnswer(end: { error: string } | { stopped: true }): void {
+		const failed = this.failedAnswer;
+		this.failedAnswer = undefined;
+		this.replacePartial = false;
+		this.broadcast({
+			type: "message_done",
+			messageId: failed?.messageId ?? `m${++this.nextMessage}`,
+			text: failed?.text ?? "",
+			...end,
+		});
+	}
+
 	/**
-	 * The running model failed before answering: switch to the next model of a connected account
-	 * that has not failed this message, and ask it again. Once every model has failed, the chat
-	 * shows the error as before.
+	 * The running model failed, before or during its answer: switch to the next model of a connected
+	 * account that has not failed this message, and ask it again. Its answer replaces the partial one.
+	 * Once every model has failed, the chat shows the error.
 	 */
 	private async retryWithNextModel(): Promise<void> {
 		const prompt = this.lastPrompt;
 		const failAll = () => {
 			this.lastPrompt = undefined;
-			this.broadcast({
-				type: "message_done",
-				messageId: `m${++this.nextMessage}`,
-				text: "",
-				error: ANSWER_FAILED,
-			});
+			this.closeFailedAnswer({ error: ANSWER_FAILED });
 			this.refreshState();
 		};
 		try {
@@ -1124,18 +1190,13 @@ export class DotBridge {
 				this.failedModels.add(runningKey);
 				this.modelHealth.failed(runningKey);
 			}
-			const available = await this.supervisor.request({ type: "get_available_models" });
-			const allowed = noPayPerUse(available.data);
-			const ordered = withTools(
-				this.modelHealth.order(toModelChoices(available.data), runningKey),
-				this.toolModels.known(),
-			).filter((m) => allowed.has(`${m.provider}/${m.id}`));
+			const ordered = await this.fallbackModels(runningKey);
 			const next = ordered.find((m) => !this.failedModels.has(`${m.provider}/${m.id}`));
 			if (!prompt || !next) return failAll();
 			this.broadcast({
 				type: "toast",
 				level: "info",
-				message: `${running ? running.id : "The model"} did not answer; trying ${next.name}.`,
+				message: `${running ? running.id : "The model"} ${this.failedAnswer?.text ? "did not finish" : "did not answer"}; trying ${next.name}.`,
 			});
 			const outcome = await this.liveSwitch.switchTo({ model: `${next.provider}/${next.id}` });
 			if (outcome === "failed") {
@@ -1143,8 +1204,13 @@ export class DotBridge {
 				return this.retryWithNextModel();
 			}
 			this.afterModelSwitch();
+			// Stopped, or another message was sent, while switching.
+			if (this.lastPrompt !== prompt) return this.closeFailedAnswer({ stopped: true });
 			this.hideNextUserMessage = true;
-			await this.supervisor.request({ type: "prompt", ...prompt });
+			await this.supervisor.request({
+				type: "prompt",
+				...(this.ranTools ? { message: CONTINUE_PROMPT } : prompt),
+			});
 		} catch (error) {
 			this.hideNextUserMessage = false;
 			this.log(`could not retry with another model: ${(error as Error).message}`);
@@ -1329,16 +1395,19 @@ export class DotBridge {
 				this.options.connectors?.enforce();
 				this.runningTools.clear();
 				this.assistantId = undefined;
-				this.stopRequested = false;
 				// Anything still queued will not be taken by this run.
 				this.clearQueue();
 				// The title of a new conversation comes from its first message.
 				this.broadcast(this.conversationsPayload());
-				if (this.fallbackPending) {
-					this.fallbackPending = false;
-					void this.retryWithNextModel();
-					break;
+				if (this.failedAnswer) {
+					if (!this.stopRequested && this.lastPrompt) {
+						this.stopRequested = false;
+						void this.retryWithNextModel();
+						break;
+					}
+					this.closeFailedAnswer({ stopped: true });
 				}
+				this.stopRequested = false;
 				this.settleModelSwitch();
 				if (this.restartPending) this.restartAgent();
 				else if (this.sending > 0) this.rotationDeferred = true;
@@ -1383,14 +1452,25 @@ export class DotBridge {
 				...(attachments.length > 0 ? { attachments } : {}),
 			});
 		}
-		if (message?.role === "assistant") this.assistantId = `m${++this.nextMessage}`;
+		if (message?.role === "assistant") {
+			// An answer asked again takes the place of the failed one.
+			this.replacePartial = !!this.failedAnswer?.text;
+			this.assistantId = this.failedAnswer?.messageId ?? `m${++this.nextMessage}`;
+		}
 	}
 
 	private onMessageUpdate(event: AgentRecord): void {
 		const update = event.assistantMessageEvent as { type?: string; delta?: unknown } | undefined;
 		if (update?.type !== "text_delta" || typeof update.delta !== "string") return;
 		this.assistantId ??= `m${++this.nextMessage}`;
-		this.broadcast({ type: "message_delta", messageId: this.assistantId, delta: update.delta });
+		const restart = this.replacePartial ? { restart: true as const } : {};
+		this.replacePartial = false;
+		this.broadcast({
+			type: "message_delta",
+			messageId: this.assistantId,
+			delta: update.delta,
+			...restart,
+		});
 	}
 
 	private onMessageEnd(event: AgentRecord): void {
@@ -1402,17 +1482,20 @@ export class DotBridge {
 		const text = presentText(textOf(message));
 		// The engine ends a stopped answer as "aborted", or as an error when a session switch tore it down.
 		if (message.stopReason === "aborted" || (message.stopReason === "error" && this.stopRequested)) {
-			this.broadcast({ type: "message_done", messageId, text, stopped: true });
+			const partial = text || this.failedAnswer?.text || "";
+			this.failedAnswer = undefined;
+			this.broadcast({ type: "message_done", messageId, text: partial, stopped: true });
 		} else if (message.stopReason === "error") {
 			this.log(`assistant error: ${message.errorMessage ?? "unknown"}`);
-			// Nothing answered yet: try the next model once the run settles, instead of failing.
-			if (!text && this.lastPrompt && !this.queued()) {
-				this.fallbackPending = true;
-				this.assistantId = undefined;
+			// Hold the error: the engine may retry, or the next model takes over once the run settles.
+			if (this.lastPrompt && !this.queued()) {
+				this.failedAnswer = { messageId, text: text || this.failedAnswer?.text || "" };
 				return;
 			}
+			this.failedAnswer = undefined;
 			this.broadcast({ type: "message_done", messageId, text, error: ANSWER_FAILED });
 		} else {
+			this.failedAnswer = undefined;
 			this.broadcast({ type: "message_done", messageId, text });
 			void this.runningModel()
 				.then((running) => {
@@ -1425,6 +1508,7 @@ export class DotBridge {
 	private onTool(event: AgentRecord): void {
 		const id = String(event.toolCallId ?? "");
 		const started = event.type === "tool_execution_start";
+		if (started) this.ranTools = true;
 		if (started) this.runningTools.add(id);
 		else this.runningTools.delete(id);
 		const status = started ? "running" : event.isError ? "failed" : "done";
@@ -1489,6 +1573,7 @@ export class DotBridge {
 	private clearRun(): void {
 		for (const requestId of [...this.asks.keys()]) this.resolveAsk(requestId);
 		this.runningTools.clear();
+		if (this.failedAnswer) this.closeFailedAnswer({ error: ANSWER_FAILED });
 		this.assistantId = undefined;
 	}
 

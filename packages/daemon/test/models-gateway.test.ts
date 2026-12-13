@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import type { ServerMessage, UploadedFile } from "@nexo-dot/protocol";
@@ -23,8 +23,7 @@ const lines = (file: string) =>
 				.map((line) => JSON.parse(line) as Record<string, unknown>)
 		: [];
 
-async function setup(env: Record<string, string> = {}) {
-	const dataDir = tempDir();
+async function setup(env: Record<string, string> = {}, dataDir: string = tempDir()) {
 	const agentHome = join(dataDir, "agent");
 	const commandsFile = join(dataDir, "commands.jsonl");
 	const promptsFile = join(dataDir, "prompts.jsonl");
@@ -322,5 +321,90 @@ describe("the in-chat model picker (S32)", () => {
 		// The picker follows the profile.
 		const picked = await client.find("models", (m) => m.current?.id === "fake-fast");
 		expect(picked.activeProfile).toBe("quick");
+	});
+
+	it("asks another model when an answer fails half way, and replaces the partial", async () => {
+		const { d, prompts } = await setup({ FAKE_AGENT_CUT_MODELS: "fake-model" });
+		const client = await connect(d);
+		client.send({ type: "send", text: "hola" });
+		const done = await client.find("message_done", (m) => m.text === "Echo: hola");
+		expect(done.error).toBeUndefined();
+		const deltas = client.messages.filter((m) => m.type === "message_delta");
+		expect(new Set(deltas.map((m) => m.messageId))).toEqual(new Set([done.messageId]));
+		expect(deltas.filter((m) => m.restart)).toHaveLength(1);
+		expect(client.messages.filter((m) => m.type === "message_done")).toHaveLength(1);
+		expect(prompts().map((p) => p.message)).toEqual(["hola", "hola"]);
+	});
+
+	it("asks the next model to continue, not to repeat, when tools already ran", async () => {
+		const { d, prompts } = await setup({ FAKE_AGENT_CUT_MODELS: "fake-model" });
+		const client = await connect(d);
+		client.send({ type: "send", text: "tool it" });
+		await client.find("message_done");
+		expect(prompts()).toHaveLength(2);
+		expect(prompts()[1]?.message).toMatch(/^\[Dot\] .*do not repeat/);
+		expect(client.messages.filter((m) => m.type === "user_message")).toHaveLength(1);
+	});
+
+	it("keeps the partial answer with the error when no model can finish it", async () => {
+		const { d } = await setup({ FAKE_AGENT_CUT_MODELS: "fake-model,fake-fast,big" });
+		const client = await connect(d);
+		client.send({ type: "send", text: "hola" });
+		const done = await client.find("message_done", (m) => m.error !== undefined);
+		expect(done.text).toBe("Half an ans");
+		expect(client.messages.filter((m) => m.type === "message_done")).toHaveLength(1);
+	});
+
+	it("shows one answer when the engine retries the same model by itself", async () => {
+		const { d, prompts } = await setup();
+		const client = await connect(d);
+		client.send({ type: "send", text: "blip" });
+		const done = await client.find("message_done", (m) => m.text === "Echo: blip");
+		expect(done.error).toBeUndefined();
+		expect(client.messages.filter((m) => m.type === "message_done")).toHaveLength(1);
+		expect(prompts()).toHaveLength(1);
+	});
+
+	it("does not ask a set-aside model first for a new message", async () => {
+		const dataDir = tempDir();
+		writeFileSync(
+			join(dataDir, "model-health.json"),
+			JSON.stringify({ failed: { "fake/fake-model": new Date().toISOString() } }),
+		);
+		const { d, commands, prompts } = await setup({}, dataDir);
+		const client = await connect(d);
+		client.send({ type: "send", text: "hola" });
+		await client.find("message_done", (m) => m.text === "Echo: hola");
+		expect(commands()).toEqual([expect.objectContaining({ type: "set_model", modelId: "fake-fast" })]);
+		expect(prompts()).toHaveLength(1);
+		// Picked by hand, it is asked again.
+		client.send({ type: "model_set", provider: "fake", id: "fake-model" });
+		await client.find("models", (m) => m.current?.id === "fake-model");
+		client.send({ type: "send", text: "dos" });
+		await client.find("message_done", (m) => m.text === "Echo: dos");
+		expect(commands().filter((c) => c.type === "set_model")).toHaveLength(2);
+	});
+
+	it("lists only the free OpenRouter models that use tools, and refuses the others", async () => {
+		const dataDir = tempDir();
+		writeFileSync(
+			join(dataDir, "openrouter-tool-models.json"),
+			JSON.stringify({ at: Date.now(), models: ["a/free:free", "c/paid"] }),
+		);
+		const { d } = await setup({ FAKE_AGENT_OPENROUTER: "1" }, dataDir);
+		const client = await connect(d);
+		client.send({ type: "models_list" });
+		const list = await client.find("models", (m) => m.groups.some((g) => g.provider === "openrouter"));
+		const ids = (provider: string) =>
+			list.groups.find((g) => g.provider === provider)?.models.map((m) => m.id);
+		expect(ids("openrouter")).toEqual(["a/free:free"]);
+		expect(ids("fake")).toEqual(["fake-model", "fake-fast"]);
+		client.send({ type: "profiles_list" });
+		const profiles = await client.find("profiles");
+		expect(profiles.models.filter((m) => m.provider === "openrouter").map((m) => m.id)).toEqual([
+			"a/free:free",
+		]);
+		client.send({ type: "model_set", provider: "openrouter", id: "c/paid" });
+		await client.find("error", (m) => m.code === "model_unavailable");
 	});
 });

@@ -45,6 +45,12 @@ export class ModelHealth {
 		return this.now() - Date.parse(at) < SET_ASIDE_MS ? at : undefined;
 	}
 
+	forget(key: string): void {
+		if (!this.saved.failed[key]) return;
+		delete this.saved.failed[key];
+		this.save();
+	}
+
 	failed(key: string): void {
 		this.saved.failed[key] = new Date(this.now()).toISOString();
 		if (this.saved.lastGood === key) delete this.saved.lastGood;

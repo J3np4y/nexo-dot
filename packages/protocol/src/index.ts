@@ -437,7 +437,8 @@ export type ServerPayload =
 	| { type: "pin_status"; pin: PinStatus }
 	| { type: "agent_state"; state: AgentState }
 	| { type: "user_message"; messageId: string; text: string; attachments?: AttachmentInfo[] }
-	| { type: "message_delta"; messageId: string; delta: string }
+	/** `restart`: the answer starts again (another model), so this text replaces what was shown. */
+	| { type: "message_delta"; messageId: string; delta: string; restart?: true }
 	| {
 			type: "message_done";
 			messageId: string;
