@@ -65,6 +65,29 @@ describe("set-aside models", () => {
 	});
 });
 
+describe("tool support", () => {
+	it("says which models can use tools, only where it is known", async () => {
+		await openPicker();
+		dispatchServer({
+			...models,
+			groups: [
+				{
+					provider: "openrouter",
+					name: "OpenRouter",
+					models: [
+						{ provider: "openrouter", id: "a", name: "Alpha", images: false, tools: true },
+						{ provider: "openrouter", id: "b", name: "Beta", images: false, tools: false },
+						{ provider: "openrouter", id: "c", name: "Gamma", images: false },
+					],
+				},
+			],
+		} as ServerPayload);
+		expect(option("Alpha")).toHaveTextContent("Alpha" + "Tools");
+		expect(option("Beta")).toHaveTextContent("No tools");
+		expect(option("Gamma")).not.toHaveTextContent(/tools/i);
+	});
+});
+
 describe("model picker (S32)", () => {
 	it("shows the current model in a compact chip and opens a list grouped by account, with profiles", async () => {
 		const { send, dialog } = await openPicker();

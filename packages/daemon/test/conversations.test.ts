@@ -1,7 +1,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { historyFromMessages, resolveConversation } from "../src/conversations.ts";
+import { CONTINUE_PROMPT, historyFromMessages, resolveConversation } from "../src/conversations.ts";
 import { tempDir } from "./helpers.ts";
 import { canCreateFileSymlinks, symlinkDirectory } from "./support/fixture-capabilities.ts";
 
@@ -20,6 +20,32 @@ describe("historyFromMessages", () => {
 			["user", "prueba"],
 			["assistant", "hola"],
 		]);
+	});
+});
+
+describe("historyFromMessages, answers cut half way", () => {
+	const cut = { role: "assistant", content: [{ type: "text", text: "Half" }], stopReason: "error" };
+	const whole = { role: "assistant", content: [{ type: "text", text: "hola" }] };
+	const texts = (messages: unknown[]) => historyFromMessages(messages).map((m) => [m.role, m.text]);
+	const asked = { role: "user", content: "prueba" };
+
+	it("shows only the answer that replaced a cut one", () => {
+		const shown = [
+			["user", "prueba"],
+			["assistant", "hola"],
+		];
+		expect(texts([asked, cut, asked, whole])).toEqual(shown);
+		expect(texts([asked, cut, whole])).toEqual(shown);
+		const go = { role: "user", content: CONTINUE_PROMPT };
+		expect(texts([asked, cut, go, whole])).toEqual(shown);
+	});
+
+	it("keeps a cut answer nothing replaced", () => {
+		expect(texts([asked, cut])).toEqual([
+			["user", "prueba"],
+			["assistant", "Half"],
+		]);
+		expect(texts([asked, cut, { role: "user", content: "otra" }]).at(1)).toEqual(["assistant", "Half"]);
 	});
 });
 

@@ -175,7 +175,20 @@ export function pageHistory(chain: string[], limit: number, before?: string): Hi
 	return { messages: page, hasEarlier: false };
 }
 
-type AgentMessage = { role?: string; content?: unknown; toolCallId?: string; isError?: boolean };
+/**
+ * Asked instead of the message itself when tools already ran, so their actions are not done twice.
+ * The chat never shows it.
+ */
+export const CONTINUE_PROMPT =
+	"[Dot] The previous model failed half way. Continue my last request from where it stopped, and do not repeat actions already done.";
+
+type AgentMessage = {
+	role?: string;
+	content?: unknown;
+	toolCallId?: string;
+	isError?: boolean;
+	stopReason?: string;
+};
 
 /** Converts Pi `get_messages` output into display messages; consecutive assistant messages form one turn. */
 export function historyFromMessages(messages: unknown[]): HistoryMessage[] {
@@ -186,23 +199,24 @@ export function historyFromMessages(messages: unknown[]): HistoryMessage[] {
 	}
 	const history: HistoryMessage[] = [];
 	let index = 0;
+	// The assistant turn whose last answer failed, and its text before that answer.
+	let cut: { turn: HistoryMessage; before: string } | undefined;
 	for (const raw of messages) {
 		const m = raw as AgentMessage;
 		if (m.role === "user") {
 			const { text, attachments } = splitAttachments(textOf(m));
-			// A model that failed without answering left an empty turn; the same message right after it
-			// is that message asked again of another model, shown once.
+			// A failed answer, then the same message again (or Dot asking to continue), is that message
+			// asked of another model: shown once, and its answer replaces the failed one.
 			const last = history.at(-1);
 			const before = history.at(-2);
+			if (text === CONTINUE_PROMPT && attachments.length === 0) continue;
 			if (
 				last?.role === "assistant" &&
-				!last.text &&
-				last.activities.length === 0 &&
+				(cut?.turn === last || (!last.text && last.activities.length === 0)) &&
 				before?.role === "user" &&
 				before.text === text &&
 				attachments.length === 0
 			) {
-				history.pop();
 				continue;
 			}
 			history.push({
@@ -221,6 +235,12 @@ export function historyFromMessages(messages: unknown[]): HistoryMessage[] {
 			history.push(turn);
 		}
 		const text = presentText(textOf(m));
+		const errored = m.stopReason === "error";
+		if (cut?.turn === turn && (text || !errored)) {
+			turn.text = cut.before;
+			cut = undefined;
+		}
+		if (errored && text) cut = { turn, before: turn.text };
 		if (text) turn.text = turn.text ? `${turn.text}\n\n${text}` : text;
 		turn.activities.push(...activitiesOf(m, failed));
 	}

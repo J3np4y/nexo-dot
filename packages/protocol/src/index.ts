@@ -281,6 +281,8 @@ export interface ModelChoice {
 	images: boolean;
 	/** The thinking levels it supports; absent when it does not think. */
 	thinkingLevels?: ThinkingLevel[];
+	/** Whether it can use tools (read apps, act); absent when not known. */
+	tools?: boolean;
 	/** When it last failed to answer (ISO time), while it is set aside; absent otherwise. */
 	failedAt?: string;
 }
@@ -437,7 +439,8 @@ export type ServerPayload =
 	| { type: "pin_status"; pin: PinStatus }
 	| { type: "agent_state"; state: AgentState }
 	| { type: "user_message"; messageId: string; text: string; attachments?: AttachmentInfo[] }
-	| { type: "message_delta"; messageId: string; delta: string }
+	/** `restart`: the answer starts again (another model), so this text replaces what was shown. */
+	| { type: "message_delta"; messageId: string; delta: string; restart?: true }
 	| {
 			type: "message_done";
 			messageId: string;

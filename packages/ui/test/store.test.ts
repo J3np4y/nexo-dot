@@ -39,6 +39,15 @@ describe("reduce", () => {
 		expect(done.messages[1]).toMatchObject({ text: "Hello!", streaming: false });
 	});
 
+	it("replaces a partial answer when another model starts it again", () => {
+		const s = apply(
+			initialState,
+			{ type: "message_delta", messageId: "m1", delta: "Half" },
+			{ type: "message_delta", messageId: "m1", delta: "Whole", restart: true },
+		);
+		expect(s.messages[0]?.text).toBe("Whole");
+	});
+
 	it("attaches activities to their message and updates them in place", () => {
 		const running = { id: "t1", kind: "read" as const, title: "Reading a.md", status: "running" as const };
 		let s = apply(initialState, { type: "activity", messageId: "m1", activity: running });

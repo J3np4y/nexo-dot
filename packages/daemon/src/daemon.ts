@@ -428,10 +428,6 @@ async function startClaimedDaemon(
 		rotation: options.rotation ?? rotationLimits(process.env),
 		...(Number.isInteger(historyPage) && historyPage > 0 ? { historyPage } : {}),
 	});
-	// L24: renew in the background the free OpenRouter models that use tools (at most once a day). Not
-	// in tests: they must not reach the network.
-	if (!process.env.VITEST) void bridge.toolModels.refresh();
-
 	// connectors.json as read at start is checked against its signature before anything rewrites it,
 	// watches it, or starts the engine (S25.6).
 	const integrity = connectorStore
@@ -610,6 +606,16 @@ async function startClaimedDaemon(
 	if (!stopping) {
 		connectorStore.enforce(false);
 		connectorStore.watch();
+		// L24: the free OpenRouter models are asked again at every start, and the ones the engine
+		// does not know yet are registered before it reads them. Not in tests: no network there.
+		if (!process.env.VITEST) {
+			try {
+				await bridge.toolModels.refresh(0, 5_000);
+				bridge.toolModels.register(agentHome);
+			} catch (error) {
+				log(`could not renew the free models: ${(error as Error).message}`);
+			}
+		}
 		await supervisor
 			.start()
 			.catch((error: Error) => log(`agent failed to start: ${error.message}; retrying`));

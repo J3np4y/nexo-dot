@@ -270,7 +270,7 @@ function reduceServer(state: DotState, message: ServerMessage): DotState {
 		case "message_delta":
 			return updateAssistant(state, message.messageId, (m) => ({
 				...m,
-				text: m.text + message.delta,
+				text: message.restart ? message.delta : m.text + message.delta,
 				streaming: true,
 			}));
 		case "message_done":

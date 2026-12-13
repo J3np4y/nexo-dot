@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import type { ServerMessage, UploadedFile } from "@nexo-dot/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { type DotDaemon, startDaemon } from "../src/daemon.ts";
 import { fakeAuthRuntime } from "./fake-auth-runtime.ts";
@@ -12,6 +12,7 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0
 
 const daemons: DotDaemon[] = [];
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await Promise.all(daemons.splice(0).map((d) => d.close()));
 });
 
@@ -23,8 +24,7 @@ const lines = (file: string) =>
 				.map((line) => JSON.parse(line) as Record<string, unknown>)
 		: [];
 
-async function setup(env: Record<string, string> = {}) {
-	const dataDir = tempDir();
+async function setup(env: Record<string, string> = {}, dataDir: string = tempDir()) {
 	const agentHome = join(dataDir, "agent");
 	const commandsFile = join(dataDir, "commands.jsonl");
 	const promptsFile = join(dataDir, "prompts.jsonl");
@@ -322,5 +322,119 @@ describe("the in-chat model picker (S32)", () => {
 		// The picker follows the profile.
 		const picked = await client.find("models", (m) => m.current?.id === "fake-fast");
 		expect(picked.activeProfile).toBe("quick");
+	});
+
+	it("asks another model when an answer fails half way, and replaces the partial", async () => {
+		const { d, prompts } = await setup({ FAKE_AGENT_CUT_MODELS: "fake-model" });
+		const client = await connect(d);
+		client.send({ type: "send", text: "hola" });
+		const done = await client.find("message_done", (m) => m.text === "Echo: hola");
+		expect(done.error).toBeUndefined();
+		const deltas = client.messages.filter((m) => m.type === "message_delta");
+		expect(new Set(deltas.map((m) => m.messageId))).toEqual(new Set([done.messageId]));
+		expect(deltas.filter((m) => m.restart)).toHaveLength(1);
+		expect(client.messages.filter((m) => m.type === "message_done")).toHaveLength(1);
+		expect(prompts().map((p) => p.message)).toEqual(["hola", "hola"]);
+	});
+
+	it("asks the next model to continue, not to repeat, when tools already ran", async () => {
+		const { d, prompts } = await setup({ FAKE_AGENT_CUT_MODELS: "fake-model" });
+		const client = await connect(d);
+		client.send({ type: "send", text: "tool it" });
+		await client.find("message_done");
+		expect(prompts()).toHaveLength(2);
+		expect(prompts()[1]?.message).toMatch(/^\[Dot\] .*do not repeat/);
+		expect(client.messages.filter((m) => m.type === "user_message")).toHaveLength(1);
+	});
+
+	it("keeps the partial answer with the error when no model can finish it", async () => {
+		const { d } = await setup({ FAKE_AGENT_CUT_MODELS: "fake-model,fake-fast,big" });
+		const client = await connect(d);
+		client.send({ type: "send", text: "hola" });
+		const done = await client.find("message_done", (m) => m.error !== undefined);
+		expect(done.text).toBe("Half an ans");
+		expect(client.messages.filter((m) => m.type === "message_done")).toHaveLength(1);
+	});
+
+	it("shows one answer when the engine retries the same model by itself", async () => {
+		const { d, prompts } = await setup();
+		const client = await connect(d);
+		client.send({ type: "send", text: "blip" });
+		const done = await client.find("message_done", (m) => m.text === "Echo: blip");
+		expect(done.error).toBeUndefined();
+		expect(client.messages.filter((m) => m.type === "message_done")).toHaveLength(1);
+		expect(prompts()).toHaveLength(1);
+	});
+
+	it("does not ask a set-aside model first for a new message", async () => {
+		const dataDir = tempDir();
+		writeFileSync(
+			join(dataDir, "model-health.json"),
+			JSON.stringify({ failed: { "fake/fake-model": new Date().toISOString() } }),
+		);
+		const { d, commands, prompts } = await setup({}, dataDir);
+		const client = await connect(d);
+		client.send({ type: "send", text: "hola" });
+		await client.find("message_done", (m) => m.text === "Echo: hola");
+		expect(commands()).toEqual([expect.objectContaining({ type: "set_model", modelId: "fake-fast" })]);
+		expect(prompts()).toHaveLength(1);
+		// Picked by hand, it is asked again.
+		client.send({ type: "model_set", provider: "fake", id: "fake-model" });
+		await client.find("models", (m) => m.current?.id === "fake-model");
+		client.send({ type: "send", text: "dos" });
+		await client.find("message_done", (m) => m.text === "Echo: dos");
+		expect(commands().filter((c) => c.type === "set_model")).toHaveLength(2);
+	});
+
+	it("lists only free OpenRouter and Hugging Face models, saying which use tools", async () => {
+		const dataDir = tempDir();
+		writeFileSync(
+			join(dataDir, "openrouter-tool-models.json"),
+			JSON.stringify({
+				at: Date.now(),
+				models: ["a/free:free"],
+				free: [{ id: "a/free:free" }, { id: "b/no-tools:free" }],
+			}),
+		);
+		const { d } = await setup({ FAKE_AGENT_OPENROUTER: "1" }, dataDir);
+		const client = await connect(d);
+		client.send({ type: "models_list" });
+		const list = await client.find("models", (m) => m.groups.some((g) => g.provider === "openrouter"));
+		const ids = (provider: string) =>
+			list.groups.find((g) => g.provider === provider)?.models.map((m) => m.id);
+		expect(ids("openrouter")).toEqual(["a/free:free", "b/no-tools:free"]);
+		expect(ids("huggingface")).toEqual(["hf/free"]);
+		const openrouter = list.groups.find((g) => g.provider === "openrouter")?.models;
+		expect(openrouter?.map((m) => m.tools)).toEqual([true, false]);
+		expect(ids("fake")).toEqual(["fake-model", "fake-fast"]);
+		client.send({ type: "profiles_list" });
+		const profiles = await client.find("profiles");
+		expect(profiles.models.filter((m) => m.provider === "openrouter").map((m) => m.id)).toEqual([
+			"a/free:free",
+			"b/no-tools:free",
+		]);
+		client.send({ type: "model_set", provider: "openrouter", id: "c/paid" });
+		await client.find("error", (m) => m.code === "model_unavailable");
+	});
+
+	it.each([
+		["a new message", { type: "send", text: "second" }],
+		["Stop", { type: "abort" }],
+		["a new chat", { type: "new_conversation" }],
+	])("drops the retry and closes the cut answer on %s while switching models", async (_, message) => {
+		vi.stubEnv("NEXO_DOT_CONVERSATIONS", "1");
+		const { d, commands, prompts } = await setup({
+			FAKE_AGENT_CUT_MODELS: "fake-model",
+			FAKE_AGENT_SWITCH_DELAY: "500",
+		});
+		const client = await connect(d);
+		client.send({ type: "send", text: "hola" });
+		await waitFor(() => commands().some((c) => c.type === "set_model"));
+		client.send(message);
+		const done = await client.find("message_done", (m) => m.text === "Half an ans");
+		expect(done.stopped).toBe(true);
+		await new Promise((resolve) => setTimeout(resolve, 800));
+		expect(prompts().filter((p) => p.message === "hola")).toHaveLength(1);
+		expect(client.messages.filter((m) => m.type === "message_done" && m.text === "")).toHaveLength(0);
 	});
 });
