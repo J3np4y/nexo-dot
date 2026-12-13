@@ -620,6 +620,7 @@ export class DotBridge {
 				return;
 			case "models_list":
 				this.deliver(client, await this.modelsPayload());
+				this.renewFreeList();
 				return;
 			case "model_set":
 				await this.setModel(client, message);
@@ -1118,12 +1119,31 @@ export class DotBridge {
 			.catch((error: Error) => this.log(`could not list models: ${error.message}`));
 	}
 
-	/** The models the lists offer: OpenRouter's only when free and able to use tools (L24). */
+	/** Each time the list is opened, ask OpenRouter again (not more than once a minute). */
+	private renewFreeList(): void {
+		// Tests must not reach the network.
+		if (process.env.VITEST) return;
+		void this.toolModels
+			.refresh(60_000)
+			.then((changed) => {
+				if (changed) this.broadcastModels();
+			})
+			.catch((error: Error) => this.log(`could not renew the free models: ${error.message}`));
+	}
+
+	/** The models the lists offer: of OpenRouter and Hugging Face, only the free ones. */
 	private listedModels(data: unknown): ReturnType<typeof toModelChoices> {
 		const free = noPayPerUse(data);
-		return withTools(toModelChoices(data), this.toolModels.known()).filter(
-			(m) => m.provider !== "openrouter" || free.has(`${m.provider}/${m.id}`),
-		);
+		const live = this.toolModels.free();
+		const tools = this.toolModels.known();
+		return toModelChoices(data).flatMap((m) => {
+			const key = `${m.provider}/${m.id}`;
+			if (m.provider === "huggingface") return free.has(key) ? [m] : [];
+			if (m.provider !== "openrouter") return [m];
+			// The engine still lists models that stopped being free: OpenRouter's own list decides.
+			if (!free.has(key) || (live && !live.has(key))) return [];
+			return [tools ? { ...m, tools: tools.has(key) } : m];
+		});
 	}
 
 	/** The models Dot may move on to by itself (L18, L24), best first. */

@@ -151,6 +151,9 @@ export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPi
 				{item.kind === "profile" && item.pick.model ? (
 					<span className="model-option-detail">{item.pick.model}</span>
 				) : null}
+				{item.kind === "model" && item.model.tools !== undefined ? (
+					<span className="model-option-detail">{item.model.tools ? "Tools" : "No tools"}</span>
+				) : null}
 				{isCurrent ? <span className="model-option-detail">In use</span> : null}
 				{!isCurrent && item.kind === "model" && item.model.failedAt ? (
 					<span className="model-option-detail model-option-failed">

@@ -89,6 +89,12 @@ if (process.env.FAKE_AGENT_OPENROUTER)
 		["c/paid", 3],
 	] as const)
 		MODELS.push({ id, name: id, provider: "openrouter", cost: { input: price, output: price } });
+if (process.env.FAKE_AGENT_OPENROUTER)
+	for (const [id, price] of [
+		["hf/free", 0],
+		["hf/paid", 3],
+	] as const)
+		MODELS.push({ id, name: id, provider: "huggingface", cost: { input: price, output: price } });
 let model = MODELS[0] as Rec;
 let thinkingLevel = "medium";
 

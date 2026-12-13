@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MAX_AGE_MS, ToolModels, withTools } from "../src/tool-models.ts";
@@ -91,5 +91,59 @@ describe("withTools", () => {
 
 	it("filters nothing when the list is unknown", () => {
 		expect(withTools(models, undefined)).toEqual(models);
+	});
+});
+
+describe("all free OpenRouter models", () => {
+	const full = {
+		data: [
+			...catalog(["a/one:free"]).data,
+			{
+				id: "music/clip",
+				pricing: { prompt: "0", completion: "0" },
+				architecture: { output_modalities: ["text", "audio"] },
+			},
+		],
+	};
+
+	it("knows every free model, with or without tools", async () => {
+		const list = new ToolModels(tempDir(), { fetch: fetchOf(full) });
+		await list.refresh();
+		expect([...(list.free() ?? [])]).toEqual([
+			"openrouter/a/one:free",
+			"openrouter/free/no-tools",
+			"openrouter/music/clip",
+		]);
+	});
+
+	it("asks again when a shorter age is given, and says whether it did", async () => {
+		const calls: string[] = [];
+		const list = new ToolModels(tempDir(), { fetch: fetchOf(full, calls) });
+		expect(await list.refresh()).toBe(true);
+		expect(await list.refresh()).toBe(false);
+		expect(await list.refresh(0)).toBe(true);
+		expect(calls).toHaveLength(2);
+	});
+
+	it("registers the free chat models the engine does not know, without touching a user's file", async () => {
+		const dir = tempDir();
+		const agent = tempDir();
+		const list = new ToolModels(dir, { fetch: fetchOf(full) });
+		await list.refresh();
+		const file = join(agent, "models.json");
+		// Without the engine's catalog nothing is known to be missing.
+		list.register(agent);
+		expect(existsSync(file)).toBe(false);
+		writeFileSync(
+			join(agent, "models-store.json"),
+			JSON.stringify({ openrouter: { models: [{ id: "a/one:free" }] } }),
+		);
+		list.register(agent);
+		const written = JSON.parse(readFileSync(file, "utf8"));
+		expect(written.providers.openrouter.models.map((m: { id: string }) => m.id)).toEqual(["free/no-tools"]);
+		rmSync(`${file}.nexo-dot`);
+		writeFileSync(file, "{}");
+		list.register(agent);
+		expect(readFileSync(file, "utf8")).toBe("{}");
 	});
 });

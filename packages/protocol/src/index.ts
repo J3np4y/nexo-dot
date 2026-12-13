@@ -281,6 +281,8 @@ export interface ModelChoice {
 	images: boolean;
 	/** The thinking levels it supports; absent when it does not think. */
 	thinkingLevels?: ThinkingLevel[];
+	/** Whether it can use tools (read apps, act); absent when not known. */
+	tools?: boolean;
 	/** When it last failed to answer (ISO time), while it is set aside; absent otherwise. */
 	failedAt?: string;
 }
