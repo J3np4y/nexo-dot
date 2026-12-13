@@ -1,7 +1,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { historyFromMessages, resolveConversation } from "../src/conversations.ts";
+import { CONTINUE_PROMPT, historyFromMessages, resolveConversation } from "../src/conversations.ts";
 import { tempDir } from "./helpers.ts";
 import { canCreateFileSymlinks, symlinkDirectory } from "./support/fixture-capabilities.ts";
 
@@ -36,7 +36,7 @@ describe("historyFromMessages, answers cut half way", () => {
 		];
 		expect(texts([asked, cut, asked, whole])).toEqual(shown);
 		expect(texts([asked, cut, whole])).toEqual(shown);
-		const go = { role: "user", content: "[Dot] go on" };
+		const go = { role: "user", content: CONTINUE_PROMPT };
 		expect(texts([asked, cut, go, whole])).toEqual(shown);
 	});
 

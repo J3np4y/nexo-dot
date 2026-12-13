@@ -175,8 +175,12 @@ export function pageHistory(chain: string[], limit: number, before?: string): Hi
 	return { messages: page, hasEarlier: false };
 }
 
-/** Starts the messages Dot writes to the engine itself; the chat never shows them. */
-export const DOT_PROMPT = "[Dot]";
+/**
+ * Asked instead of the message itself when tools already ran, so their actions are not done twice.
+ * The chat never shows it.
+ */
+export const CONTINUE_PROMPT =
+	"[Dot] The previous model failed half way. Continue my last request from where it stopped, and do not repeat actions already done.";
 
 type AgentMessage = {
 	role?: string;
@@ -205,7 +209,7 @@ export function historyFromMessages(messages: unknown[]): HistoryMessage[] {
 			// asked of another model: shown once, and its answer replaces the failed one.
 			const last = history.at(-1);
 			const before = history.at(-2);
-			if (text.startsWith(DOT_PROMPT) && attachments.length === 0) continue;
+			if (text === CONTINUE_PROMPT && attachments.length === 0) continue;
 			if (
 				last?.role === "assistant" &&
 				(cut?.turn === last || (!last.text && last.activities.length === 0)) &&

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import type { ServerMessage, UploadedFile } from "@nexo-dot/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { type DotDaemon, startDaemon } from "../src/daemon.ts";
 import { fakeAuthRuntime } from "./fake-auth-runtime.ts";
@@ -12,6 +12,7 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0
 
 const daemons: DotDaemon[] = [];
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await Promise.all(daemons.splice(0).map((d) => d.close()));
 });
 
@@ -406,5 +407,26 @@ describe("the in-chat model picker (S32)", () => {
 		]);
 		client.send({ type: "model_set", provider: "openrouter", id: "c/paid" });
 		await client.find("error", (m) => m.code === "model_unavailable");
+	});
+
+	it.each([
+		["a new message", { type: "send", text: "second" }],
+		["Stop", { type: "abort" }],
+		["a new chat", { type: "new_conversation" }],
+	])("drops the retry and closes the cut answer on %s while switching models", async (_, message) => {
+		vi.stubEnv("NEXO_DOT_CONVERSATIONS", "1");
+		const { d, commands, prompts } = await setup({
+			FAKE_AGENT_CUT_MODELS: "fake-model",
+			FAKE_AGENT_SWITCH_DELAY: "500",
+		});
+		const client = await connect(d);
+		client.send({ type: "send", text: "hola" });
+		await waitFor(() => commands().some((c) => c.type === "set_model"));
+		client.send(message);
+		const done = await client.find("message_done", (m) => m.text === "Half an ans");
+		expect(done.stopped).toBe(true);
+		await new Promise((resolve) => setTimeout(resolve, 800));
+		expect(prompts().filter((p) => p.message === "hola")).toHaveLength(1);
+		expect(client.messages.filter((m) => m.type === "message_done" && m.text === "")).toHaveLength(0);
 	});
 });

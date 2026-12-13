@@ -28,8 +28,8 @@ import type { AuthManager } from "./auth.ts";
 import type { ConnectorManager, ConnectorRefusal } from "./connectors.ts";
 import {
 	archiveConversation,
+	CONTINUE_PROMPT,
 	conversationIdOf,
-	DOT_PROMPT,
 	type HistoryPage,
 	listConversations,
 	pageHistory,
@@ -131,8 +131,6 @@ type PendingAsk = {
 };
 const REMEMBERED_REQUEST_IDS = 500;
 const ANSWER_FAILED = "Something went wrong while answering. Please try again.";
-/** Asked instead of the message itself when tools already ran, so their actions are not done twice. */
-const CONTINUE_PROMPT = `${DOT_PROMPT} The previous model failed half way. Continue my last request from where it stopped, and do not repeat actions already done.`;
 const HISTORY_PAGE = 100;
 
 /**
@@ -429,6 +427,7 @@ export class DotBridge {
 				// Slash commands are typed alone; a message with files always goes to the assistant.
 				if (files.length === 0 && (await this.openScreen(client, message.text))) return;
 				await this.switching;
+				if (!this.supervisor.busy) this.dropRetry();
 				if (!this.supervisor.busy) await this.leaveSetAsideModel();
 				this.interrupted = false;
 				const busy = this.supervisor.busy;
@@ -443,7 +442,6 @@ export class DotBridge {
 				if (!busy) {
 					this.lastPrompt = prompt;
 					this.failedModels.clear();
-					this.failedAnswer = undefined;
 					this.ranTools = false;
 				}
 				this.sending += 1;
@@ -468,7 +466,7 @@ export class DotBridge {
 			case "abort":
 				if (this.supervisor.busy) this.stopRequested = true;
 				// Also stops a retry with another model that is about to start.
-				this.lastPrompt = undefined;
+				this.dropRetry();
 				await this.supervisor.request({ type: "abort" });
 				return;
 			case "ui_response": {
@@ -506,6 +504,7 @@ export class DotBridge {
 			}
 			case "new_conversation":
 				if (!this.conversationsOn(client)) return;
+				this.dropRetry();
 				await this.changeConversation(async () => {
 					await this.switchAfterStop(() => this.supervisor.request({ type: "new_session" }));
 					this.afterConversationChange();
@@ -525,6 +524,7 @@ export class DotBridge {
 					});
 					return;
 				}
+				this.dropRetry();
 				await this.changeConversation(async () => {
 					await this.switchAfterStop(() =>
 						this.supervisor.request({ type: "switch_session", sessionPath: path }),
@@ -546,6 +546,7 @@ export class DotBridge {
 				}
 				// The open conversation is left first, so the engine never writes to a moved file.
 				if (this.supervisor.sessionFile && resolve(this.supervisor.sessionFile) === resolve(path)) {
+					this.dropRetry();
 					await this.changeConversation(async () => {
 						await this.switchAfterStop(() => this.supervisor.request({ type: "new_session" }));
 						this.afterConversationChange();
@@ -1158,6 +1159,15 @@ export class DotBridge {
 		}
 	}
 
+	/**
+	 * The message is no longer asked of another model (Stop, a new message, another chat). While no
+	 * run is on, nothing else will end the held answer, so it ends here.
+	 */
+	private dropRetry(): void {
+		this.lastPrompt = undefined;
+		if (!this.supervisor.busy && this.failedAnswer) this.closeFailedAnswer({ stopped: true });
+	}
+
 	/** Ends the failed answer: what it wrote stays, with the error or as stopped. */
 	private closeFailedAnswer(end: { error: string } | { stopped: true }): void {
 		const failed = this.failedAnswer;
@@ -1185,12 +1195,14 @@ export class DotBridge {
 		};
 		try {
 			const running = await this.runningModel();
+			if (this.lastPrompt !== prompt) return;
 			const runningKey = running ? `${running.provider}/${running.id}` : undefined;
 			if (runningKey) {
 				this.failedModels.add(runningKey);
 				this.modelHealth.failed(runningKey);
 			}
 			const ordered = await this.fallbackModels(runningKey);
+			if (this.lastPrompt !== prompt) return;
 			const next = ordered.find((m) => !this.failedModels.has(`${m.provider}/${m.id}`));
 			if (!prompt || !next) return failAll();
 			this.broadcast({
@@ -1204,8 +1216,7 @@ export class DotBridge {
 				return this.retryWithNextModel();
 			}
 			this.afterModelSwitch();
-			// Stopped, or another message was sent, while switching.
-			if (this.lastPrompt !== prompt) return this.closeFailedAnswer({ stopped: true });
+			if (this.lastPrompt !== prompt) return;
 			this.hideNextUserMessage = true;
 			await this.supervisor.request({
 				type: "prompt",
@@ -1214,7 +1225,7 @@ export class DotBridge {
 		} catch (error) {
 			this.hideNextUserMessage = false;
 			this.log(`could not retry with another model: ${(error as Error).message}`);
-			failAll();
+			if (this.lastPrompt === prompt) failAll();
 		}
 	}
 
@@ -1573,7 +1584,10 @@ export class DotBridge {
 	private clearRun(): void {
 		for (const requestId of [...this.asks.keys()]) this.resolveAsk(requestId);
 		this.runningTools.clear();
-		if (this.failedAnswer) this.closeFailedAnswer({ error: ANSWER_FAILED });
+		if (this.failedAnswer) {
+			this.lastPrompt = undefined;
+			this.closeFailedAnswer({ error: ANSWER_FAILED });
+		}
 		this.assistantId = undefined;
 	}
 

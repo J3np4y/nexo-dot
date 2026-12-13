@@ -526,6 +526,13 @@ function handle(rec: Rec) {
 			return respond(id, type, { models: MODELS });
 		case "set_model": {
 			recordCommand(rec);
+			// FAKE_AGENT_SWITCH_DELAY: holds the answer for that many ms, once per start.
+			if (process.env.FAKE_AGENT_SWITCH_DELAY) {
+				const ms = Number(process.env.FAKE_AGENT_SWITCH_DELAY);
+				delete process.env.FAKE_AGENT_SWITCH_DELAY;
+				setTimeout(() => handle(rec), ms);
+				return;
+			}
 			const found = MODELS.find((m) => m.provider === rec.provider && m.id === rec.modelId);
 			if (!found)
 				return respond(
