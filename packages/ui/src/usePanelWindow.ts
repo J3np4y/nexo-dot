@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 /** Fills the display's work area with the panel, or restores it (S26.2); resolves with the result. */
 function setPanelFullscreen(on: boolean): Promise<boolean> {
@@ -16,7 +16,7 @@ export interface PanelWindowControls {
 /**
  * The panel's full-screen state. The app does the window work; this follows the state each command returns. `fullscreenNow` is read by key handlers.
  */
-export function usePanelWindow(enabled: boolean) {
+export function usePanelWindow() {
 	const [fullscreen, setFull] = useState(false);
 	const fullscreenNow = useRef(false);
 

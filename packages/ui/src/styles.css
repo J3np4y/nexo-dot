@@ -751,6 +751,7 @@ html[data-os="windows"][data-surface="panel"] .chat-panel {
 @media (prefers-reduced-motion: reduce) {
 	.conversation-bar,
 	.header-menu-items {
+		/* biome-ignore lint/complexity/noImportantStyles: reduced motion must beat every transition. */
 		transition: none !important;
 	}
 }

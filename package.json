@@ -1,5 +1,6 @@
 {
 	"name": "nexo-dot",
+	"version": "1.0.0",
 	"private": true,
 	"type": "module",
 	"engines": {
@@ -17,10 +18,7 @@
 		"lint": "biome check .",
 		"format": "biome format --write .",
 		"test:real": "NEXO_DOT_REAL_AGENT=1 vitest run packages/daemon/test/real-agent.test.ts",
-		"package:mac": "node scripts/package/package-mac.mjs",
-		"package:windows": "node scripts/package/package-windows.mjs",
-		"package:linux": "node scripts/package/package-linux.mjs",
-		"package:linux:check": "node scripts/package/linux-check.mjs"
+		"package:windows": "node scripts/package/package-windows.mjs"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.5.15",

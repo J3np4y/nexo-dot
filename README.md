@@ -55,8 +55,7 @@ cada app comparte la base y tiene su propio acento. El de Nexo Dot es ámbar.
 Sigue el [stack común de Nexo World](../nexo-core/reglas/stack.md). Excepciones de Dot:
 
 - **Ventana:** un panel flotante, sin la barra de la plantilla común.
-- **Otras plataformas:** conserva del proyecto original el servidor web (Docker/VPS) y
-  el empaquetado de Linux y macOS, además de la app de Windows.
+- **Plataformas:** solo se empaqueta y prueba en Windows.
 
 ## Desarrollo en Windows
 
