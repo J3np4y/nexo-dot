@@ -31,3 +31,6 @@ packages/*/src/**/*.d.ts
 
 # Datos de Dot en desarrollo (regla «Datos» de stack.md)
 /datos/
+
+# Índice local de skills que generan los agentes
+.atl/

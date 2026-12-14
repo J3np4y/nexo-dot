@@ -117,14 +117,14 @@ describe("gateway", () => {
 		await waitFor(() => client.messages.some((m) => m.type === "ready"));
 	});
 
-	it("keeps one continuous chat unless NEXO_DOT_CONVERSATIONS=1 turns the conversations list on", async () => {
+	it("lists conversations unless NEXO_DOT_CONVERSATIONS=0 keeps one continuous chat", async () => {
 		vi.stubEnv("NEXO_DOT_CONVERSATIONS", "");
 		try {
-			const single = await authed(await daemon(process.env, {}));
-			expect(single.messages[0]).toMatchObject({ type: "ready", features: { conversations: false } });
-			vi.stubEnv("NEXO_DOT_CONVERSATIONS", "1");
 			const several = await authed(await daemon(process.env, {}));
 			expect(several.messages[0]).toMatchObject({ type: "ready", features: { conversations: true } });
+			vi.stubEnv("NEXO_DOT_CONVERSATIONS", "0");
+			const single = await authed(await daemon(process.env, {}));
+			expect(single.messages[0]).toMatchObject({ type: "ready", features: { conversations: false } });
 		} finally {
 			vi.unstubAllEnvs();
 		}
@@ -509,6 +509,8 @@ describe("own instance", () => {
 			agentHome: join(dataDir, "agent"),
 			agentEnv: {
 				...process.env,
+				// A developer's own Engram location must not decide what this test sees.
+				ENGRAM_DATA_DIR: undefined,
 				HOME: realHome,
 				XDG_CONFIG_HOME: join(realHome, ".config"),
 				XDG_DATA_HOME: join(realHome, "data"),

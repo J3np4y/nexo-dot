@@ -2,84 +2,6 @@
 
 Nexo Dot ships as a self-contained app: it carries its own Node runtime, the assistant engine, and a fallback Engram. Nothing else needs to be installed first.
 
-## macOS
-
-Requirements: a Mac with Apple Silicon (M1 or later) and macOS 12.3 or later.
-
-### Install
-
-1. Open `Nexo Dot_<version>_aarch64.dmg`.
-2. Drag **Nexo Dot** onto the **Applications** folder in the window that opens.
-3. Eject the disk image.
-
-### First open
-
-The app is not notarized by Apple, so macOS blocks the first open. Approve it once:
-
-- **macOS 15 (Sequoia) and later:**
-  1. Open Nexo Dot from Applications. macOS says it cannot verify the app; click **Done**.
-  2. Open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to the Nexo Dot message.
-  3. Confirm with **Open Anyway** and your password.
-- **macOS 12 to 14:** Control-click Nexo Dot in Applications, choose **Open**, then **Open** again.
-
-Alternative from Terminal (any version), which removes the download quarantine from the app:
-
-```sh
-xattr -dr com.apple.quarantine "/Applications/Nexo Dot.app"
-```
-
-Only do this for a copy you got from someone you trust.
-
-### Permissions for computer control
-
-Computer control needs two macOS permissions. Open **Connectors → Computer** in Nexo Dot and click **Grant** for each, or add Nexo Dot by hand:
-
-- **System Settings → Privacy & Security → Accessibility**: lets the assistant click and type.
-- **System Settings → Privacy & Security → Screen Recording** (named **Screen & System Audio Recording** on macOS 15): lets the assistant take screenshots.
-
-Restart Nexo Dot after granting Screen Recording.
-
-macOS ties these grants to the app's signature. A DMG signed with a stable identity (see below) keeps them across updates. A build signed ad hoc (the default) gets a new signature on every build, so after an update the old entries stop working: remove Nexo Dot from both lists with the minus button and grant again.
-
-### Where data lives
-
-| What | Where |
-|---|---|
-| Settings, conversations, logs (`daemon.log`), the engine's own files | `~/.nexo-dot/` |
-| Memory (Engram, project `nexo-dot`) | `~/.engram/`, shared with any other Engram user on this Mac |
-| Launch at login (when turned on) | a LaunchAgent in `~/Library/LaunchAgents/` |
-
-The app itself never changes after install; everything it writes goes to the folders above.
-
-### Uninstall
-
-1. In the menu bar item, turn off **Launch at login**, then quit Nexo Dot.
-2. Drag `/Applications/Nexo Dot.app` to the Trash.
-3. Optional: remove `~/.nexo-dot/` to delete settings and conversations.
-4. Optional: reset the permissions:
-
-   ```sh
-   tccutil reset Accessibility dev.jenpay.nexo-dot
-   tccutil reset ScreenCapture dev.jenpay.nexo-dot
-   ```
-
-Leave `~/.engram/` in place unless you want to delete every Engram memory on this Mac, not only Nexo Dot's.
-
-### Build the DMG from source
-
-On an Apple Silicon Mac with Node 24, pnpm, Rust (`rustc` on `PATH`), and Xcode command line tools:
-
-```sh
-pnpm install
-pnpm package:mac                 # signs ad hoc
-pnpm package:mac --sign "<identity>"   # or NEXO_DOT_SIGN_IDENTITY="<identity>"
-pnpm package:mac --check         # also mounts the DMG and smoke-tests the copied app's daemon
-```
-
-To keep permissions across updates, sign every release with the same identity. `scripts/package/create-signing-identity.sh` creates a self-signed one named "Nexo Dot Local Signing" in the login keychain (no trust setting or password needed); its designated requirement pins the certificate (`certificate leaf = H"…"`), so it stays the same across builds. Keep that keychain entry: a new certificate means everyone grants the permissions once more. The first signed build asks once per signed file to use the key; choose **Always Allow** on the first prompt.
-
-The command stages the runtime (`build/runtime/darwin-arm64`), signs the runtime's binaries, builds the release app, and writes the DMG to `apps/desktop/src-tauri/target/release/bundle/dmg/`. `--skip-stage` reuses a runtime staged earlier; `--check-dmg <dmg>` checks an existing DMG without building.
-
 ## Windows
 
 Requirements: Windows 10 or 11, 64-bit (x64). Computer control screenshots require Windows 10 version 2004 (build 19041) or newer: excluding Nexo Dot's windows from captures requires `WDA_EXCLUDEFROMCAPTURE`.
@@ -131,30 +53,6 @@ Nexo Dot never repairs, replaces or deletes such a file, and it never keeps the 
 
 `%USERPROFILE%\.nexo-dot\daemon.owner` stays behind after a normal quit. It records the last launch without any authority over it. Stale records are not replaced today ([#216](https://github.com/Gentleman-Programming/gentle-dot/issues/216)), so if Nexo Dot refuses to start after a crash or a forced stop, quit it, then rename `daemon.owner`, `daemon.pid` and `.nexo-dot-daemon.lock` in `%USERPROFILE%\.nexo-dot\` aside and start it again.
 
-
-## Linux
-
-Nexo Dot ships as a self-contained package: it carries its own Node.js, assistant engine, and Engram, so nothing else needs to be installed first. Pick the file for your system (`dpkg --print-architecture` or `uname -m` tells which):
-
-| System | File | Install |
-|---|---|---|
-| Debian 12+, Ubuntu 24.04+ (x86_64) | `nexo-dot_<version>_amd64.deb` | `sudo apt install ./nexo-dot_<version>_amd64.deb` |
-| Debian 12+, Ubuntu 24.04+ (ARM64) | `nexo-dot_<version>_arm64.deb` | `sudo apt install ./nexo-dot_<version>_arm64.deb` |
-| Arch Linux, Omarchy (x86_64) | `nexo-dot-<version>-1-x86_64.pkg.tar.zst` | `sudo pacman -U nexo-dot-<version>-1-x86_64.pkg.tar.zst` |
-
-Keep the `./` with `apt`. The package manager adds WebKitGTK and tray support. Then open **Nexo Dot** from your app menu, or run `nexo-dot`.
-
-- The app is `/usr/bin/nexo-dot`; its bundled runtime is in `/usr/lib/Nexo Dot/runtime`. Your data lives in `~/.nexo-dot`.
-- First launch needs the network once: the engine installs its companion packages (about 20 seconds).
-- Computer control is macOS only.
-- Connector secrets (tokens and sign-ins) are kept in your desktop keyring through the Secret Service (GNOME Keyring or KWallet), encrypted on disk, never in `~/.nexo-dot`. In Passwords and Keys (Seahorse) they show as "Nexo Dot connector: …" in the login keyring. Connector approvals and connector changes go through the app's own dialogs, which the assistant cannot answer.
-- **Limit on Linux:** while the keyring is unlocked (usually your whole session), any program running as your user can read those items, including commands the assistant runs in its shell (for example `secret-tool lookup service dev.jenpay.nexo-dot.connectors account <id>`). The Secret Service has no way to restrict which program reads an item. On macOS the Keychain lets only the signed app read them without asking; on Linux, protect the secrets by keeping the keyring locked when you are away and by connecting only the accounts you want the assistant to use.
-- Without a keyring (no Secret Service in the session, common on minimal window-manager setups), connectors that need a secret do not run, and nothing is written to disk instead. `~/.nexo-dot/daemon.log` then says `no Secret Service in this desktop session (…); install and unlock a keyring such as GNOME Keyring or KWallet`. Install `gnome-keyring` (or KWallet), make sure it runs and is unlocked in your session, then quit Nexo Dot from the tray and open it again. Nexo Dot checks its connectors with a key kept in the keyring when it starts, so a keyring that was missing then keeps those connectors locked, and the assistant says to restart, until the next start. If the keyring goes away while Nexo Dot runs, the assistant says the keyring is missing. A locked keyring shows its unlock prompt when Nexo Dot starts or a connector needs a secret; dismissing it, or no answer within two minutes, refuses (dismissed at start, connectors that need a secret stay locked until Nexo Dot restarts).
-- GNOME: add a custom shortcut that runs `/usr/bin/nexo-dot --toggle` (see docs/linux-testing.md, step 9). Debian needs the AppIndicator extension for the tray icon.
-- Hyprland / Omarchy: paste `scripts/linux/hyprland/nexo-dot.lua` (or `.conf`) into your Hyprland config; it already calls `/usr/bin/nexo-dot --toggle`.
-- Remove: `sudo apt remove nexo-dot` or `sudo pacman -R nexo-dot` (your data in `~/.nexo-dot` stays).
-- Build the packages (needs Docker): `pnpm package:linux --arch <arm64|amd64>` (amd64 also builds the Arch package); check them in clean containers with `pnpm package:linux:check --arch <arm64|amd64>`. `node scripts/package/linux-cargo-check.mjs --arch <arm64|amd64>` runs the desktop crate's tests and clippy on Linux, the keyring store against a real GNOME Keyring on a private session bus, and the app channel checks.
-- Developers can still build from source with `scripts/linux/setup-debian.sh` or `scripts/linux/setup-arch.sh` (app at `~/.local/bin/nexo-dot`).
 
 ## Windows
 

@@ -86,7 +86,7 @@ function Assistant({ surface }: { surface: Surface }) {
 		[clientId, dispatch],
 	);
 	// The panel's own window (S26): full screen.
-	const panel = usePanelWindow(desktop && surface === "panel");
+	const panel = usePanelWindow();
 	const fullscreenNow = panel.fullscreenNow;
 	const setFullscreen = panel.controls.setFullscreen;
 	const computer: ComputerControls | undefined =
