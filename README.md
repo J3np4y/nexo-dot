@@ -50,6 +50,14 @@ Navegador (misma UI React) ────────┘                         �
 Los estilos usan los tokens comunes de Nexo World (`packages/ui/src/nexo-tokens.css`):
 cada app comparte la base y tiene su propio acento. El de Nexo Dot es ámbar.
 
+## Stack
+
+Sigue el [stack común de Nexo World](../nexo-core/reglas/stack.md). Excepciones de Dot:
+
+- **Ventana:** un panel flotante, sin la barra de la plantilla común.
+- **Otras plataformas:** conserva del proyecto original el servidor web (Docker/VPS) y
+  el empaquetado de Linux y macOS, además de la app de Windows.
+
 ## Desarrollo en Windows
 
 Requisitos: Node 24, Rust (`cargo`), y Go ≥ 1.25 si quieres instalar con scripts

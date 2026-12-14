@@ -509,6 +509,8 @@ describe("own instance", () => {
 			agentHome: join(dataDir, "agent"),
 			agentEnv: {
 				...process.env,
+				// A developer's own Engram location must not decide what this test sees.
+				ENGRAM_DATA_DIR: undefined,
 				HOME: realHome,
 				XDG_CONFIG_HOME: join(realHome, ".config"),
 				XDG_DATA_HOME: join(realHome, "data"),
