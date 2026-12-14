@@ -614,9 +614,9 @@ fn build_windows(app: &AppHandle, config: &DesktopConfig) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Whether the conversations list is on, read like the daemon reads it (`NEXO_DOT_CONVERSATIONS=1`).
+/// Whether the conversations list is on, read like the daemon reads it (off only with `NEXO_DOT_CONVERSATIONS=0`).
 fn conversations_on(value: Option<&str>) -> bool {
-    value == Some("1")
+    value != Some("0")
 }
 
 /// The tray menu, top to bottom (`-` is a separator). "New conversation" only exists with the
@@ -1096,9 +1096,9 @@ mod tests {
     #[test]
     fn conversations_flag_reads_like_the_daemon() {
         assert!(conversations_on(Some("1")));
-        assert!(!conversations_on(None));
+        assert!(conversations_on(None));
         assert!(!conversations_on(Some("0")));
-        assert!(!conversations_on(Some("true")));
+        assert!(conversations_on(Some("true")));
     }
 
     #[test]

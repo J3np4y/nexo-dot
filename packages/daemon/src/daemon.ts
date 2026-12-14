@@ -107,7 +107,7 @@ export interface DaemonOptions {
 	/** Origins allowed to open the WebSocket, besides the daemon's own and the desktop app's. */
 	allowedOrigins?: string[];
 	backoffMs?: number[];
-	/** Several conversations instead of one continuous chat; default `NEXO_DOT_CONVERSATIONS=1`. */
+	/** Several conversations instead of one continuous chat; on unless `NEXO_DOT_CONVERSATIONS=0`. */
 	conversations?: boolean;
 	/** When the chat's session is rotated; default from `NEXO_DOT_ROTATE_BYTES` and `NEXO_DOT_ROTATE_COMPACTIONS`. */
 	rotation?: RotationLimits;
@@ -424,7 +424,7 @@ async function startClaimedDaemon(
 		...(vps && !app ? { pin: new PinGate({ file: join(options.dataDir, PIN_FILE) }) } : {}),
 		...(options.approvalWaitMs ? { approvalWaitMs: options.approvalWaitMs } : {}),
 		...(vps ? { engineAccess: access } : {}),
-		features: { conversations: options.conversations ?? process.env.NEXO_DOT_CONVERSATIONS === "1" },
+		features: { conversations: options.conversations ?? process.env.NEXO_DOT_CONVERSATIONS !== "0" },
 		rotation: options.rotation ?? rotationLimits(process.env),
 		...(Number.isInteger(historyPage) && historyPage > 0 ? { historyPage } : {}),
 	});
