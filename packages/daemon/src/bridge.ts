@@ -138,6 +138,14 @@ const HISTORY_PAGE = 100;
  * the derived agent state, the pending asks, and the streaming message ids,
  * and broadcasts every agent event to all connected clients.
  */
+/** What the engine says when its session transport helper fails to start (gentle-pi). */
+const ENGINE_TRANSPORT_NOTICE = "Session transport startup failed";
+
+/** Whether an engine notice is that transport diagnostic (kept in the log, never shown). */
+export function isEngineTransportNotice(message: string): boolean {
+	return message.startsWith(ENGINE_TRANSPORT_NOTICE);
+}
+
 export class DotBridge {
 	private readonly clients = new Set<BridgeClient>();
 	/** Each window's id, for the app's commands on its behalf. */
@@ -1556,6 +1564,12 @@ export class DotBridge {
 		const method = String(event.method ?? "");
 		const requestId = String(event.id ?? "");
 		if (method === "notify") {
+			// The engine's session-presence helper lost a race with its own scratch folder; it retries
+			// by itself and the user can do nothing about it, so it goes to the log, not the screen.
+			if (isEngineTransportNotice(String(event.message ?? ""))) {
+				this.log(`engine notice: ${String(event.message)}`);
+				return;
+			}
 			const level =
 				event.notifyType === "error" ? "error" : event.notifyType === "warning" ? "warning" : "info";
 			if (shouldShowToast(level))

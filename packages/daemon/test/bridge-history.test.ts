@@ -39,3 +39,15 @@ describe("history while the agent is starting", () => {
 		expect(received.some((payload) => payload.type === "history")).toBe(true);
 	});
 });
+
+describe("isEngineTransportNotice", () => {
+	it("recognises the engine's transport startup diagnostic and nothing else", async () => {
+		const { isEngineTransportNotice } = await import("../src/bridge.ts");
+		expect(
+			isEngineTransportNotice(
+				"Session transport startup failed: phase=start class=rejected code=protocol lastStartupMarker=script-entered bootstrap=diagnostic-other.",
+			),
+		).toBe(true);
+		expect(isEngineTransportNotice("Rate limit exceeded")).toBe(false);
+	});
+});

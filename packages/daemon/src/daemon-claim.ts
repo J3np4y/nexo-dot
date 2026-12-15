@@ -11,13 +11,53 @@
  * private if it is not there yet, and an exclusive file holding the pid of the daemon that took it
  * goes inside. A record that is not provably ours is refused rather than cleared, and the claim is
  * released on a clean stop; a claim left behind by a kill is taken over on the next start once its
- * pid is provably gone. The residual, stated rather than hidden: a pid the OS has since handed to an
- * unrelated live process reads as a live holder, and the start then refuses with the file named,
- * which one deletion clears.
+ * pid is provably gone, or has been handed to a process that is not a node program. The residual,
+ * stated rather than hidden: a pid reused by another node process still reads as a live holder, and
+ * the start then refuses with the file named, which one deletion clears.
  */
+
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { isProcessAlive } from "./setup-lock.ts";
+
+/** The program name of a live pid, or undefined when it cannot be read (then nothing is assumed). */
+export function processImageName(
+	pid: number,
+	platform: NodeJS.Platform = process.platform,
+): string | undefined {
+	try {
+		if (platform === "win32") {
+			const out = execFileSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], {
+				encoding: "utf8",
+				timeout: 5000,
+				windowsHide: true,
+			});
+			return /^"([^"]+)"/.exec(out.trim())?.[1];
+		}
+		return (
+			execFileSync("ps", ["-p", String(pid), "-o", "comm="], { encoding: "utf8", timeout: 5000 }).trim() ||
+			undefined
+		);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Whether a claim's pid is still a daemon. A pid the OS handed to an unrelated process after a
+ * kill (a Windows pid is reused within minutes) is not the holder; when the program name cannot
+ * be read, a live pid still counts as the holder.
+ */
+export function holderIsDaemon(
+	pid: number,
+	alive: (pid: number) => boolean = isProcessAlive,
+	imageName: (pid: number) => string | undefined = processImageName,
+): boolean {
+	if (!alive(pid)) return false;
+	const name = imageName(pid);
+	return name === undefined || /node|bun/i.test(name);
+}
 
 /** The daemon's claim file, in every folder a daemon owns. */
 export const DAEMON_CLAIM_FILE = ".nexo-dot-daemon.lock";
@@ -114,7 +154,7 @@ function claimOne(dir: string, io: ClaimIo, pidAlive: (pid: number) => boolean, 
 export function claimDaemonDirs(
 	dirs: string[],
 	io: ClaimIo = nodeClaimIo,
-	pidAlive: (pid: number) => boolean = isProcessAlive,
+	pidAlive: (pid: number) => boolean = holderIsDaemon,
 	pid: number = process.pid,
 ): ClaimOutcome {
 	const files: string[] = [];
