@@ -259,3 +259,37 @@ describe("claimDaemonDirs on the real filesystem", () => {
 		expect(readFileSync(claimPath(dir), "utf8")).toBe("not ours\n");
 	});
 });
+
+describe("holderIsDaemon", () => {
+	it("is false for a dead pid, false for a pid now owned by another program, true for node or an unreadable name", async () => {
+		const { holderIsDaemon } = await import("../src/daemon-claim.ts");
+		expect(
+			holderIsDaemon(
+				1,
+				() => false,
+				() => "node.exe",
+			),
+		).toBe(false);
+		expect(
+			holderIsDaemon(
+				1,
+				() => true,
+				() => "smartscreen.exe",
+			),
+		).toBe(false);
+		expect(
+			holderIsDaemon(
+				1,
+				() => true,
+				() => "node.exe",
+			),
+		).toBe(true);
+		expect(
+			holderIsDaemon(
+				1,
+				() => true,
+				() => undefined,
+			),
+		).toBe(true);
+	});
+});
