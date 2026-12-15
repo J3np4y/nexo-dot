@@ -866,7 +866,7 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
         // First, so a second launch forwards its arguments and exits before anything else starts.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| handle_launch(app, &args)))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--autostart"])))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         // Temas compartidos: la capability "temas" concede los comandos de fs; la carpeta la abre setup.
@@ -975,9 +975,10 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
                     "nexo-dot: native Wayland: the desktop places the windows and owns shortcuts; bind `nexo-dot --toggle` (docs/linux-testing.md)"
                 );
             }
-            // Started by the shortcut while not running: open the panel right away.
+            // Started by the shortcut, the Mascota or the Start menu: open the panel right away.
+            // Only the system's autostart stays in the tray.
             let args: Vec<String> = std::env::args().collect();
-            if platform::launch_request(&args) == LaunchRequest::Toggle {
+            if platform::opens_panel_on_start(&args) {
                 handle_launch(&handle, &args);
             }
             Ok(())
