@@ -933,8 +933,16 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
                     })),
             );
             let (starter, notifier) = (daemon.clone(), handle.clone());
+            let launch_args: Vec<String> = std::env::args().collect();
             thread::spawn(move || {
-                if let Err(error) = starter.ensure_running(DAEMON_START_TIMEOUT) {
+                let started = starter.ensure_running(DAEMON_START_TIMEOUT);
+                // The panel loads the assistant's page: opening it before the daemon listens shows
+                // ERR_CONNECTION_REFUSED. Only autostart stays in the tray.
+                if platform::opens_panel_on_start(&launch_args) {
+                    let app = notifier.clone();
+                    let _ = notifier.run_on_main_thread(move || handle_launch(&app, &launch_args));
+                }
+                if let Err(error) = started {
                     eprintln!("nexo-dot: {error}");
                     // Another daemon holds the port (S35.2): say so, with the way out, instead of using it.
                     if starter.refusal().is_some() {
@@ -974,12 +982,6 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
                 eprintln!(
                     "nexo-dot: native Wayland: the desktop places the windows and owns shortcuts; bind `nexo-dot --toggle` (docs/linux-testing.md)"
                 );
-            }
-            // Started by the shortcut, the Mascota or the Start menu: open the panel right away.
-            // Only the system's autostart stays in the tray.
-            let args: Vec<String> = std::env::args().collect();
-            if platform::opens_panel_on_start(&args) {
-                handle_launch(&handle, &args);
             }
             Ok(())
         })
