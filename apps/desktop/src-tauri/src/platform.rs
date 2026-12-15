@@ -315,6 +315,13 @@ pub fn launch_request(args: &[String]) -> LaunchRequest {
     }
 }
 
+/// Whether a cold start opens the panel at once. Only a start by the system's autostart
+/// (`--autostart`) stays in the tray; any other launch (the Mascota, a shortcut, the Start menu)
+/// is someone asking for Dot, so it must not need a second click.
+pub fn opens_panel_on_start(args: &[String]) -> bool {
+    !args.iter().skip(1).any(|arg| arg == "--autostart")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -417,6 +424,16 @@ mod tests {
         // The program path is never read as an argument.
         assert_eq!(launch_request(&args(&["--toggle"])), LaunchRequest::Show);
         assert_eq!(launch_request(&[]), LaunchRequest::Show);
+    }
+
+    #[test]
+    fn a_cold_launch_opens_the_panel_unless_autostart_started_it() {
+        let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(opens_panel_on_start(&args(&["nexo-dot.exe"])));
+        assert!(opens_panel_on_start(&args(&["nexo-dot.exe", "--toggle"])));
+        assert!(!opens_panel_on_start(&args(&["nexo-dot.exe", "--autostart"])));
+        // The program path is never read as an argument.
+        assert!(opens_panel_on_start(&args(&["--autostart"])));
     }
 
     /// Windows 11 with every fact that makes `Acrylic` real: build 26100, transparency on, a local
