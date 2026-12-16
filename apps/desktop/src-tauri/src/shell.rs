@@ -898,6 +898,8 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
             voice::voice_model_download,
             voice::voice_model_cancel,
             voice::voice_model_remove,
+            crate::journal::journal_listar,
+            crate::journal::journal_abrir,
             crate::temas::ruta_temas
         ])
         .setup(move |app| {

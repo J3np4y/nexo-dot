@@ -30,6 +30,8 @@ const COMMANDS: &[&str] = &[
     "memory_set",
     "connector_command",
     "ruta_temas",
+    "journal_listar",
+    "journal_abrir",
 ];
 
 fn find_in_path(program: &str, path: &str) -> Option<PathBuf> {
