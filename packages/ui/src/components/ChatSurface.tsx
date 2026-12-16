@@ -37,6 +37,7 @@ import { SettingsPanel } from "./SettingsPanel.tsx";
 import { newRequestId, type Send } from "./types.ts";
 
 interface ChatSurfaceProps {
+	journal?: import("react").ReactNode;
 	variant: "web" | "panel";
 	state: DotState;
 	send: Send;
@@ -92,6 +93,7 @@ export function ChatSurface({
 	panelWindow,
 	upload,
 	settings,
+	journal,
 }: ChatSurfaceProps) {
 	const [showSettings, setShowSettings] = useState(false);
 	/** A connector change waiting for the web PIN (S25.8). */
@@ -265,6 +267,7 @@ export function ChatSurface({
 							) : null}
 						</div>
 					</div>
+					{journal}
 					{panelWindow ? <FullscreenButton controls={panelWindow} /> : null}
 					{onHide ? (
 						<button type="button" className="icon" aria-label="Hide" title="Hide" onClick={onHide}>
