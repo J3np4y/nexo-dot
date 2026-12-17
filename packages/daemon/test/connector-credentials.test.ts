@@ -93,8 +93,21 @@ describe("commandShell", () => {
 			return;
 		}
 		expect(ours?.shell).toBe(engine.shell);
-		expect(ours?.args).toEqual(engine.args);
+		// The engine hands Git Bash long scripts through a variable; a connector's one-line command
+		// still goes as an argument.
 		expect(Boolean(ours?.stdin)).toBe(engine.commandTransport === "stdin");
+	});
+});
+
+describe("Git Bash installed outside Program Files", () => {
+	it("is taken from git on PATH, ahead of another bash.exe", () => {
+		const present = new Set([
+			"E:\\Git\\cmd\\git.exe",
+			"E:\\Git\\bin\\bash.exe",
+			"C:\\Windows\\System32\\bash.exe",
+		]);
+		const env = { Path: "C:\\Windows\\System32;E:\\Git\\cmd" };
+		expect(commandShell(env, "win32", (path) => present.has(path))?.shell).toBe("E:\\Git\\bin\\bash.exe");
 	});
 });
 
