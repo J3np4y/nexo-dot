@@ -38,6 +38,7 @@ import {
 	claimEngineHome,
 	ensureMemoryProject,
 	ensurePrivateDir,
+	ensureWorkspaceRepo,
 	isolatedAgentEnv,
 	privateMemory,
 } from "./isolation.ts";
@@ -243,6 +244,9 @@ async function startClaimedDaemon(
 			: undefined;
 	access(() => mkdirSync(options.workspace, { recursive: true, mode: 0o700 }));
 	ensureMemoryProject(options.workspace, access);
+	// Desktop only, and only the assistant's own folder: one the user chose is never touched.
+	if (!vps && resolve(options.workspace) === resolve(options.dataDir, "workspace"))
+		ensureWorkspaceRepo(options.workspace, log);
 	const folderArgs = options.preferredFolder
 		? [
 				"--append-system-prompt",

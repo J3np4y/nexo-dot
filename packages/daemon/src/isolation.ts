@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -120,6 +120,20 @@ export function ensureMemoryProject(workspace: string, access: EngineAccess = di
 		writeFileSync(temp, `${JSON.stringify({ project_name: MEMORY_PROJECT })}\n`);
 		renameSync(temp, file);
 	});
+}
+
+/**
+ * Makes the assistant's own workspace a Git repository. The engine only remembers the Git identity
+ * of a repository: in any other folder it asks Git again, blocking, dozens of times while starting
+ * (about 4 s on Windows). Without Git the assistant still starts.
+ */
+export function ensureWorkspaceRepo(workspace: string, log: (line: string) => void): void {
+	if (existsSync(join(workspace, ".git"))) return;
+	try {
+		execFileSync("git", ["init", "--quiet"], { cwd: workspace, stdio: "ignore", windowsHide: true });
+	} catch (error) {
+		log(`could not prepare the workspace repository: ${(error as Error).message}`);
+	}
 }
 
 /**
