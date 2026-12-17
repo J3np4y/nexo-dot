@@ -5,25 +5,29 @@ import { defineConfig } from "vitest/config";
 
 // Tokens comunes de Nexo World: nexo-core está junto a nexo-dot en proyectos/.
 const diseno = fileURLToPath(new URL("../../../nexo-core/diseno/", import.meta.url));
-if (!existsSync(`${diseno}tokens.css`))
-	throw new Error(`No encuentro ${diseno}tokens.css: nexo-core debe estar junto a nexo-dot.`);
+const theme = new URL("node_modules/@nexo/theme", import.meta.url);
 
-export default defineConfig({
-	plugins: [react()],
-	base: "./",
-	// @nexo/theme llega enlazado (link:): dedupe hace que use el React de la app, y fs.allow deja
-	// a Vite servir sus archivos, que están fuera de esta carpeta.
-	resolve: { alias: { "@nexo/tokens.css": `${diseno}tokens.css` }, dedupe: ["react", "react-dom"] },
-	server: {
-		fs: { allow: [".", diseno, realpathSync(new URL("node_modules/@nexo/theme", import.meta.url))] },
-	},
-	build: { outDir: "dist/app", emptyOutDir: true },
-	test: {
-		name: "ui",
-		environment: "jsdom",
-		include: ["test/**/*.test.tsx", "test/**/*.test.ts"],
-		setupFiles: ["test/setup.ts"],
-		// Like the node project: jsdom renders are slow when the whole suite runs at once.
-		testTimeout: 20_000,
-	},
+// Los tests pueden correr sin los repos vecinos (la CI solo descarga este): lo demás no.
+export default defineConfig(({ mode }) => {
+	if (mode !== "test" && !existsSync(`${diseno}tokens.css`))
+		throw new Error(`No encuentro ${diseno}tokens.css: nexo-core debe estar junto a nexo-dot.`);
+	return {
+		plugins: [react()],
+		base: "./",
+		// @nexo/theme llega enlazado (link:): dedupe hace que use el React de la app, y fs.allow deja
+		// a Vite servir sus archivos, que están fuera de esta carpeta.
+		resolve: { alias: { "@nexo/tokens.css": `${diseno}tokens.css` }, dedupe: ["react", "react-dom"] },
+		server: {
+			fs: { allow: [".", diseno, ...(existsSync(theme) ? [realpathSync(theme)] : [])] },
+		},
+		build: { outDir: "dist/app", emptyOutDir: true },
+		test: {
+			name: "ui",
+			environment: "jsdom",
+			include: ["test/**/*.test.tsx", "test/**/*.test.ts"],
+			setupFiles: ["test/setup.ts"],
+			// Like the node project: jsdom renders are slow when the whole suite runs at once.
+			testTimeout: 20_000,
+		},
+	};
 });
