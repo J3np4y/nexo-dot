@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ServerMessage, ServerPayload } from "@nexo-dot/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { ConnectorManager, ConnectorStore } from "../src/connectors.ts";
 import { type DotDaemon, startDaemon } from "../src/daemon.ts";
@@ -19,6 +19,13 @@ import { fakeApp, sendLikeThePanel } from "./fake-app.ts";
 import { fakeAuthRuntime } from "./fake-auth-runtime.ts";
 import { oauthOptions } from "./fake-oauth.ts";
 import { FAKE_AGENT, tempDir, waitFor } from "./helpers.ts";
+
+// Windows only admits the app channel the desktop app launched the daemon with; the stand-in used here
+// is admitted by the test. The refusal itself is covered in lifecycle.test.ts.
+vi.mock("../src/windows-app-channel.ts", async (original) => ({
+	...(await original<typeof import("../src/windows-app-channel.ts")>()),
+	isProductionWindowsAppChannel: () => true,
+}));
 
 const SECRET = "gh-token-$top!secret";
 

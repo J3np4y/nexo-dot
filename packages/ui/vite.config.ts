@@ -23,5 +23,7 @@ export default defineConfig({
 		environment: "jsdom",
 		include: ["test/**/*.test.tsx", "test/**/*.test.ts"],
 		setupFiles: ["test/setup.ts"],
+		// Like the node project: jsdom renders are slow when the whole suite runs at once.
+		testTimeout: 20_000,
 	},
 });

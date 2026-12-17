@@ -2,13 +2,20 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServerMessage } from "@nexo-dot/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { type DotDaemon, startDaemon } from "../src/daemon.ts";
 import { fakeApp, sendLikeThePanel } from "./fake-app.ts";
 import { fakeAuthRuntime } from "./fake-auth-runtime.ts";
 import { oauthOptions } from "./fake-oauth.ts";
 import { FAKE_AGENT, tempDir, waitFor } from "./helpers.ts";
+
+// Windows only admits the app channel the desktop app launched the daemon with; the stand-in used here
+// is admitted by the test. The refusal itself is covered in lifecycle.test.ts.
+vi.mock("../src/windows-app-channel.ts", async (original) => ({
+	...(await original<typeof import("../src/windows-app-channel.ts")>()),
+	isProductionWindowsAppChannel: () => true,
+}));
 
 const GUARD = fileURLToPath(new URL("../src/extensions/approval-guard.ts", import.meta.url));
 
@@ -103,10 +110,11 @@ describe("connectors over the protocol", () => {
 			["discord", "off"],
 			["slack", "off"],
 			["gmail", "off"],
+			["nexo-apps", "off"],
 		]);
 		expect(list.open).toBeUndefined();
 		send({ type: "send", text: "/connectors" });
-		expect((await find("connectors", (m) => m.open === true)).connectors).toHaveLength(6);
+		expect((await find("connectors", (m) => m.open === true)).connectors).toHaveLength(7);
 		expect(messages.some((m) => m.type === "user_message")).toBe(false);
 	});
 

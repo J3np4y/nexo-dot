@@ -194,8 +194,10 @@ describe("the in-chat model picker (S32)", () => {
 		client.send({ type: "send", text: "uno" });
 		await client.find("message_done", (m) => m.text === "Echo: uno");
 		expect(prompts()).toHaveLength(3);
+		// Only a list sent after the pick counts: an older one already named fake-model.
+		const seen = client.messages.length;
 		client.send({ type: "model_set", provider: "fake", id: "fake-model" });
-		await client.find("models", (m) => m.current?.id === "fake-model");
+		await client.find("models", (m) => m.current?.id === "fake-model" && client.messages.indexOf(m) >= seen);
 		client.send({ type: "send", text: "dos" });
 		await client.find("message_done", (m) => m.text === "Echo: dos");
 		// fake-model fails again; the next try is the model that answered, not fake-fast.

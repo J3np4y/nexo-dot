@@ -8,13 +8,20 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { McpClient, type McpError, StreamableHttpTransport, type Tool } from "@earendil-works/pi-mcp";
 import type { ServerMessage } from "@nexo-dot/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { type DotDaemon, startDaemon } from "../src/daemon.ts";
 import { fakeApp, sendLikeThePanel } from "./fake-app.ts";
 import { fakeAuthRuntime } from "./fake-auth-runtime.ts";
 import { oauthOptions } from "./fake-oauth.ts";
 import { FAKE_AGENT, tempDir, waitFor } from "./helpers.ts";
+
+// Windows only admits the app channel the desktop app launched the daemon with; the stand-in used here
+// is admitted by the test. The refusal itself is covered in lifecycle.test.ts.
+vi.mock("../src/windows-app-channel.ts", async (original) => ({
+	...(await original<typeof import("../src/windows-app-channel.ts")>()),
+	isProductionWindowsAppChannel: () => true,
+}));
 
 /** What the stand-in provider issues first (see fake-oauth.ts). */
 const SIGNED_IN_TOKEN = "access-token-1";
@@ -262,7 +269,7 @@ describe("connectors through the daemon's proxy (regression, S25.4)", () => {
 		);
 		app.close();
 		// Refused by the app being gone, or cancelled by the daemon stopping: either way nothing is sent.
-		expect((await pending)?.message).toMatch(/did not allow|Nothing was sent/);
+		expect((await pending)?.message).toMatch(/did not allow|Nothing was sent|request was cancelled/);
 
 		// The daemon the app launched stops with it: nothing reaches the server afterwards either.
 		await d.closed;
