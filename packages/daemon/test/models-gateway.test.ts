@@ -368,6 +368,32 @@ describe("the in-chat model picker (S32)", () => {
 		expect(prompts()).toHaveLength(1);
 	});
 
+	it("keeps Stop available while it switches to another model", async () => {
+		const { d } = await setup({ FAKE_AGENT_CUT_MODELS: "fake-model", FAKE_AGENT_SWITCH_DELAY: "300" });
+		const client = await connect(d);
+		client.send({ type: "send", text: "hola" });
+		await client.find("message_done", (m) => m.text === "Echo: hola");
+		const states = client.messages.flatMap((m) => (m.type === "agent_state" ? [m.state] : []));
+		const busy = states.slice(states.indexOf("thinking"));
+		expect(busy.filter((s) => s === "idle").length).toBeLessThanOrEqual(1);
+	});
+
+	it.each([
+		["slowblip", undefined],
+		["slowcut", expect.any(String)],
+	])("shows one bubble per answer with a message queued (%s)", async (text, error) => {
+		const { d } = await setup();
+		const client = await connect(d);
+		client.send({ type: "send", text });
+		await client.find("agent_state", (m) => m.state === "thinking");
+		client.send({ type: "send", text: "after" });
+		await client.find("message_done", (m) => m.text === "Echo: after");
+		const done = client.messages.filter((m) => m.type === "message_done");
+		expect(done).toHaveLength(2);
+		expect(done[0]?.error).toEqual(error);
+		expect(done[1]?.messageId).not.toBe(done[0]?.messageId);
+	});
+
 	it("does not ask a set-aside model first for a new message", async () => {
 		const dataDir = tempDir();
 		writeFileSync(

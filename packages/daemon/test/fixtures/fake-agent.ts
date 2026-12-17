@@ -334,6 +334,13 @@ async function runPrompt(text: string, images?: Rec[]) {
 		setTimeout(() => process.exit(1), 50);
 		return;
 	}
+	// Like "blip" or a cut answer, after leaving time to queue a message.
+	if (text === "slowblip" || text === "slowcut") {
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		cutAnswer();
+		if (text === "slowblip") assistantText("Echo: slowblip");
+		return endRun();
+	}
 	if (text === "hang") {
 		const stopReason = await new Promise<"aborted" | "error">((resolve) => {
 			hanging = resolve;
