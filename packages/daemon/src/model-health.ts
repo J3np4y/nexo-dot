@@ -9,6 +9,17 @@ interface Saved {
 	lastGood?: string;
 }
 
+/** The entry that stands for all the models of a "provider/id" key's provider. */
+const accountKey = (key: string) => `${key.slice(0, key.indexOf("/"))}/*`;
+
+/**
+ * Whether the error says the account itself has no credit. Only Hugging Face: without credit
+ * OpenRouter still answers with its free models.
+ */
+export function isAccountFailure(key: string, error: string): boolean {
+	return key.startsWith("huggingface/") && /^\s*402\b/.test(error);
+}
+
 /**
  * Which models failed to answer lately and which one answered last, kept in a file so a restart
  * does not walk the whole list again. Keys are "provider/id".
@@ -38,16 +49,33 @@ export class ModelHealth {
 		return this.saved.lastGood;
 	}
 
-	/** When the model failed, while it is still set aside. */
+	/** When the model, or its whole account, failed, while it is still set aside. */
 	failedAt(key: string): string | undefined {
+		return this.recent(key) ?? this.recent(accountKey(key));
+	}
+
+	/** True while the account behind the model has no credit: none of its models can answer. */
+	accountAside(key: string): boolean {
+		return this.recent(accountKey(key)) !== undefined;
+	}
+
+	/** Sets aside every model of the key's provider. */
+	accountFailed(key: string): void {
+		this.failed(accountKey(key));
+		if (this.saved.lastGood?.startsWith(accountKey(key).slice(0, -1))) delete this.saved.lastGood;
+		this.save();
+	}
+
+	private recent(key: string): string | undefined {
 		const at = this.saved.failed[key];
 		if (!at) return undefined;
 		return this.now() - Date.parse(at) < SET_ASIDE_MS ? at : undefined;
 	}
 
 	forget(key: string): void {
-		if (!this.saved.failed[key]) return;
+		if (!this.failedAt(key)) return;
 		delete this.saved.failed[key];
+		delete this.saved.failed[accountKey(key)];
 		this.save();
 	}
 
@@ -58,8 +86,9 @@ export class ModelHealth {
 	}
 
 	answered(key: string): void {
-		if (this.saved.lastGood === key && !this.saved.failed[key]) return;
+		if (this.saved.lastGood === key && !this.failedAt(key)) return;
 		delete this.saved.failed[key];
+		delete this.saved.failed[accountKey(key)];
 		this.saved.lastGood = key;
 		this.save();
 	}

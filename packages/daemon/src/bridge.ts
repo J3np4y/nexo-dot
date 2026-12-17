@@ -38,7 +38,7 @@ import {
 import { directAccess, type EngineAccess } from "./engine-access.ts";
 import { DRAFT_STATUS_KEY } from "./extensions/approval-guard.ts";
 import { caraDeEstado, type MascotaSink } from "./mascota.ts";
-import { ModelHealth } from "./model-health.ts";
+import { isAccountFailure, ModelHealth } from "./model-health.ts";
 import { describeTool, textOf } from "./presentation.ts";
 import {
 	LiveModelSwitch,
@@ -178,7 +178,7 @@ export class DotBridge {
 	/** Free OpenRouter models that use tools: the only OpenRouter ones the chat falls back to (L24). */
 	readonly toolModels: ToolModels;
 	/** The answer that failed and has not been replaced yet; its partial text stays on screen. */
-	private failedAnswer: { messageId: string; text: string } | undefined;
+	private failedAnswer: { messageId: string; text: string; reason?: string } | undefined;
 	/** The next text replaces the partial one instead of adding to it. */
 	private replacePartial = false;
 	private ranTools = false;
@@ -1228,10 +1228,15 @@ export class DotBridge {
 			if (runningKey) {
 				this.failedModels.add(runningKey);
 				this.modelHealth.failed(runningKey);
+				if (isAccountFailure(runningKey, this.failedAnswer?.reason ?? ""))
+					this.modelHealth.accountFailed(runningKey);
 			}
 			const ordered = await this.fallbackModels(runningKey);
 			if (this.lastPrompt !== prompt) return;
-			const next = ordered.find((m) => !this.failedModels.has(`${m.provider}/${m.id}`));
+			const next = ordered.find((m) => {
+				const key = `${m.provider}/${m.id}`;
+				return !this.failedModels.has(key) && !this.modelHealth.accountAside(key);
+			});
 			if (!prompt || !next) return failAll();
 			this.broadcast({
 				type: "toast",
@@ -1528,7 +1533,11 @@ export class DotBridge {
 			this.log(`assistant error: ${message.errorMessage ?? "unknown"}`);
 			// Hold the error: the engine may retry, or the next model takes over once the run settles.
 			if (this.lastPrompt && !this.queued()) {
-				this.failedAnswer = { messageId, text: text || this.failedAnswer?.text || "" };
+				this.failedAnswer = {
+					messageId,
+					text: text || this.failedAnswer?.text || "",
+					...(message.errorMessage ? { reason: message.errorMessage } : {}),
+				};
 				return;
 			}
 			this.failedAnswer = undefined;

@@ -386,6 +386,29 @@ describe("the in-chat model picker (S32)", () => {
 		expect(commands().filter((c) => c.type === "set_model")).toHaveLength(2);
 	});
 
+	it("sets aside every Hugging Face model when the account has no credit", async () => {
+		const dataDir = tempDir();
+		writeFileSync(
+			join(dataDir, "openrouter-tool-models.json"),
+			JSON.stringify({ at: Date.now(), models: ["a/free:free"], free: [{ id: "a/free:free" }] }),
+		);
+		const { d, commands } = await setup(
+			{ FAKE_AGENT_OPENROUTER: "1", FAKE_AGENT_HF_NO_CREDIT: "1" },
+			dataDir,
+		);
+		const client = await connect(d);
+		client.send({ type: "model_set", provider: "huggingface", id: "hf/free" });
+		await client.find("models", (m) => m.current?.id === "hf/free");
+		client.send({ type: "send", text: "hola" });
+		await client.find("message_done", (m) => m.text === "Echo: hola");
+		expect(commands().map((c) => c.modelId)).not.toContain("hf/other");
+		client.send({ type: "models_list" });
+		const list = await client.find("models", (m) =>
+			m.groups.some((g) => g.provider === "huggingface" && g.models.every((x) => x.failedAt)),
+		);
+		expect(list.groups.find((g) => g.provider === "huggingface")?.models).toHaveLength(2);
+	});
+
 	it("lists only free OpenRouter and Hugging Face models, saying which use tools", async () => {
 		const dataDir = tempDir();
 		writeFileSync(
@@ -403,7 +426,7 @@ describe("the in-chat model picker (S32)", () => {
 		const ids = (provider: string) =>
 			list.groups.find((g) => g.provider === provider)?.models.map((m) => m.id);
 		expect(ids("openrouter")).toEqual(["a/free:free", "b/no-tools:free"]);
-		expect(ids("huggingface")).toEqual(["hf/free"]);
+		expect(ids("huggingface")).toEqual(["hf/free", "hf/other"]);
 		const openrouter = list.groups.find((g) => g.provider === "openrouter")?.models;
 		expect(openrouter?.map((m) => m.tools)).toEqual([true, false]);
 		expect(ids("fake")).toEqual(["fake-model", "fake-fast"]);
