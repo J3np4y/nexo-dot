@@ -246,7 +246,7 @@ export function isolatedAgentEnv(
 	return env;
 }
 
-type Listener = { kind: "empty" | "failed" | "ambiguous" } | { kind: "one"; pid: number };
+type Listener = { kind: "empty" | "ambiguous" } | { kind: "failed"; reason: string } | { kind: "one"; pid: number };
 
 interface PrivateMemoryOptions {
 	platform?: NodeJS.Platform;
@@ -288,7 +288,8 @@ export async function privateMemory(
 	if (before.kind === "one") return undefined;
 	if (before.kind !== "empty") {
 		// Not knowing is no reason to keep the assistant from starting, nor to claim the server.
-		log(`cannot verify private memory listener on port ${port} (${before.kind} lookup); will not stop it`);
+		const why = before.kind === "failed" ? ` [${before.reason}]` : "";
+		log(`cannot verify private memory listener on port ${port} (${before.kind} lookup); will not stop it${why}`);
 		return undefined;
 	}
 	return {
@@ -358,7 +359,8 @@ function runListenerCommand(
 				resolve({
 					code: error ? (typeof error.code === "number" ? error.code : -1) : 0,
 					stdout: String(stdout),
-					stderr: String(stderr),
+					// A command that could not be started at all writes nothing: its error is the reason.
+					stderr: String(stderr) || (error && typeof error.code !== "number" ? error.message : ""),
 				});
 			},
 		);
@@ -383,14 +385,15 @@ async function listeningPid(port: string, options: PrivateMemoryOptions): Promis
 		const text = result.stdout.trim();
 		// lsof exits 1 for no matches. Missing commands, diagnostics and timeouts are failures.
 		if (!windows && result.code === 1 && !text && !result.stderr.trim()) return { kind: "empty" };
-		if (result.code !== 0 || result.stderr.trim()) return { kind: "failed" };
+		if (result.code !== 0 || result.stderr.trim())
+			return { kind: "failed", reason: `${result.code}: ${result.stderr.trim().slice(0, 160)}` };
 		if (!text) return { kind: "empty" };
 		const values = text.split(/\r?\n/).map((value) => value.trim());
 		if (values.some((value) => !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))))
-			return { kind: "failed" };
+			return { kind: "failed", reason: "unreadable output" };
 		const pids = [...new Set(values.map(Number))];
 		return pids.length === 1 ? { kind: "one", pid: pids[0] as number } : { kind: "ambiguous" };
-	} catch {
-		return { kind: "failed" };
+	} catch (error) {
+		return { kind: "failed", reason: error instanceof Error ? error.message : String(error) };
 	}
 }
