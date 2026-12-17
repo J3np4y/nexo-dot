@@ -246,7 +246,10 @@ export function isolatedAgentEnv(
 	return env;
 }
 
-type Listener = { kind: "empty" | "ambiguous" } | { kind: "failed"; reason: string } | { kind: "one"; pid: number };
+type Listener =
+	| { kind: "empty" | "ambiguous" }
+	| { kind: "failed"; reason: string }
+	| { kind: "one"; pid: number };
 
 interface PrivateMemoryOptions {
 	platform?: NodeJS.Platform;
@@ -289,7 +292,9 @@ export async function privateMemory(
 	if (before.kind !== "empty") {
 		// Not knowing is no reason to keep the assistant from starting, nor to claim the server.
 		const why = before.kind === "failed" ? ` [${before.reason}]` : "";
-		log(`cannot verify private memory listener on port ${port} (${before.kind} lookup); will not stop it${why}`);
+		log(
+			`cannot verify private memory listener on port ${port} (${before.kind} lookup); will not stop it${why}`,
+		);
 		return undefined;
 	}
 	return {

@@ -317,7 +317,9 @@ describe("private memory ownership safeguards", () => {
 		f.runListenerCommand.mockRejectedValueOnce(new Error("spawn failed"));
 		const log = vi.fn();
 		expect(await privateMemory(f.base, f.dataDir, log, undefined, f.options)).toBeUndefined();
-		expect(log).toHaveBeenCalledWith(expect.stringMatching(/cannot verify .* will not stop it \[spawn failed\]/));
+		expect(log).toHaveBeenCalledWith(
+			expect.stringMatching(/cannot verify .* will not stop it \[spawn failed\]/),
+		);
 		expect(f.kill).not.toHaveBeenCalled();
 	});
 
