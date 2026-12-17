@@ -28,11 +28,15 @@ let out: string;
 // The real build stages the Windows stop addon, built with MSVC (build:windows-stop), and rightly
 // refuses without it. A local Windows checkout that never ran build:windows-stop has none, so the
 // build tests skip there; CI builds the addon first, so a missing one fails the build instead.
+// It also bundles nexo-core's packages, which CI does not have (private repo): they skip there too.
+const nexoCore = existsSync(new URL("../../../../nexo-core/paquetes/", import.meta.url));
 const skipBuild =
-	process.platform === "win32" &&
-	!process.env.CI &&
-	!existsSync(join(PACKAGE, "native", "windows-stop.node"));
-if (skipBuild) console.info(`Windows-only test skip: ${WINDOWS_STOP_ADDON}`);
+	!nexoCore ||
+	(process.platform === "win32" &&
+		!process.env.CI &&
+		!existsSync(join(PACKAGE, "native", "windows-stop.node")));
+if (skipBuild)
+	console.info(nexoCore ? `Windows-only test skip: ${WINDOWS_STOP_ADDON}` : "Skip: nexo-core is missing");
 
 beforeAll(() => {
 	if (skipBuild) return;
@@ -97,6 +101,42 @@ describe("piWrapper", () => {
 	});
 });
 
+describe("the engine packages in the lockfile", () => {
+	it("reads the engine packages from a lockfile, without the direct dependencies", () => {
+		const lockfile = [
+			"importers:",
+			"  '@earendil-works/pi-tui@9.9.9':",
+			"packages:",
+			"  '@earendil-works/pi-coding-agent@1.4.0':",
+			"  '@earendil-works/pi-ai@1.4.0':",
+			"  ws@8.22.0:",
+			"snapshots:",
+			"  '@earendil-works/pi-codemode@2.0.0':",
+			"packages:",
+			"  '@earendil-works/pi-agent-core@1.4.0':",
+			"  '@earendil-works/pi-agent-core@1.4.0(ws@8.22.0)':",
+			"  '@earendil-works/pi-agent-core@1.4.0(undici@8.11.2)(ws@8.22.0)':",
+		].join("\n");
+		expect(lockedEnginePackages({ "@earendil-works/pi-coding-agent": "1.4.0" }, lockfile)).toEqual({
+			"@earendil-works/pi-ai": "1.4.0",
+			"@earendil-works/pi-agent-core": "1.4.0",
+		});
+	});
+
+	it("refuses a lockfile holding two versions of one engine package", () => {
+		const lockfile = [
+			"packages:",
+			"  '@earendil-works/pi-codemode@1.4.0':",
+			"  '@earendil-works/pi-codemode@1.5.0(ws@8.22.0)':",
+		].join("\n");
+		expect(() => lockedEnginePackages({}, lockfile)).toThrow(
+			"The lockfile holds two versions of @earendil-works/pi-codemode.",
+		);
+		// Two versions of a direct dependency are pnpm's business, not an override's.
+		expect(lockedEnginePackages({ "@earendil-works/pi-codemode": "1.4.0" }, lockfile)).toEqual({});
+	});
+});
+
 describe.skipIf(skipBuild)("build:runtime", () => {
 	it("emits the daemon part of the runtime layout, without node_modules", () => {
 		const windows = process.platform === "win32";
@@ -158,40 +198,6 @@ describe.skipIf(skipBuild)("build:runtime", () => {
 			"@earendil-works/pi-schema": "1.8.0",
 			"@earendil-works/pi-telemetry": "1.8.0",
 		});
-	});
-
-	it("reads the engine packages from a lockfile, without the direct dependencies", () => {
-		const lockfile = [
-			"importers:",
-			"  '@earendil-works/pi-tui@9.9.9':",
-			"packages:",
-			"  '@earendil-works/pi-coding-agent@1.4.0':",
-			"  '@earendil-works/pi-ai@1.4.0':",
-			"  ws@8.22.0:",
-			"snapshots:",
-			"  '@earendil-works/pi-codemode@2.0.0':",
-			"packages:",
-			"  '@earendil-works/pi-agent-core@1.4.0':",
-			"  '@earendil-works/pi-agent-core@1.4.0(ws@8.22.0)':",
-			"  '@earendil-works/pi-agent-core@1.4.0(undici@8.11.2)(ws@8.22.0)':",
-		].join("\n");
-		expect(lockedEnginePackages({ "@earendil-works/pi-coding-agent": "1.4.0" }, lockfile)).toEqual({
-			"@earendil-works/pi-ai": "1.4.0",
-			"@earendil-works/pi-agent-core": "1.4.0",
-		});
-	});
-
-	it("refuses a lockfile holding two versions of one engine package", () => {
-		const lockfile = [
-			"packages:",
-			"  '@earendil-works/pi-codemode@1.4.0':",
-			"  '@earendil-works/pi-codemode@1.5.0(ws@8.22.0)':",
-		].join("\n");
-		expect(() => lockedEnginePackages({}, lockfile)).toThrow(
-			"The lockfile holds two versions of @earendil-works/pi-codemode.",
-		);
-		// Two versions of a direct dependency are pnpm's business, not an override's.
-		expect(lockedEnginePackages({ "@earendil-works/pi-codemode": "1.4.0" }, lockfile)).toEqual({});
 	});
 
 	it("runs its self-check from the output with the engine resolved inside it", () => {
