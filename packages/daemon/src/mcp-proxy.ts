@@ -234,7 +234,12 @@ export class McpProxy {
 			);
 			this.reply(req, res, 200, rpcId, { result });
 		} catch (error) {
-			this.reply(req, res, 200, rpcId, { error: this.rpcError(connector, error) });
+			// The engine giving up says nothing about the server: it is kept, still starting or not.
+			this.reply(req, res, 200, rpcId, {
+				error: controller.signal.aborted
+					? { code: REFUSED, message: "The request was cancelled." }
+					: this.rpcError(connector, error),
+			});
 		} finally {
 			if (this.running.get(key) === controller) this.running.delete(key);
 		}
