@@ -934,6 +934,25 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
                         }
                     })),
             );
+            let diagnostico = (daemon.clone(), handle.clone());
+            if let Err(error) = crate::pulse::iniciar(config.port, move || {
+                let texto = if diagnostico.0.is_healthy() {
+                    "El servicio local de Dot responde."
+                } else {
+                    "El servicio local de Dot no responde."
+                };
+                let app = diagnostico.1.clone();
+                let _ = diagnostico.1.run_on_main_thread(move || {
+                    #[cfg(windows)]
+                    crate::alert::tell("Diagnóstico de Dot", texto, false);
+                    #[cfg(not(windows))]
+                    app.dialog().message(texto).title("Diagnóstico de Dot").show(|_| {});
+                    #[cfg(windows)]
+                    let _ = app;
+                });
+            }) {
+                eprintln!("nexo-dot: no se pudo iniciar Pulse: {error}");
+            }
             let (starter, notifier) = (daemon.clone(), handle.clone());
             let launch_args: Vec<String> = std::env::args().collect();
             thread::spawn(move || {
