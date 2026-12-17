@@ -361,6 +361,12 @@ export function listenerLookupTimeoutMs(platform: NodeJS.Platform): number {
 	return platform === "win32" ? 15_000 : 5000;
 }
 
+/** By full path: a daemon started by the app may not have System32 on its PATH. */
+const WINDOWS_POWERSHELL = win32.join(
+	process.env.SystemRoot ?? "C:\\Windows",
+	"System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+);
+
 function runListenerCommand(
 	command: string,
 	args: readonly string[],
@@ -371,7 +377,7 @@ function runListenerCommand(
 			[...args],
 			{
 				encoding: "utf8",
-				timeout: listenerLookupTimeoutMs(command === "powershell.exe" ? "win32" : process.platform),
+				timeout: listenerLookupTimeoutMs(command === WINDOWS_POWERSHELL ? "win32" : process.platform),
 				windowsHide: true,
 			},
 			(error, stdout, stderr) => {
@@ -389,7 +395,7 @@ function runListenerCommand(
 /** Enumerate Windows listeners before filtering, so an unused port is not a query error. */
 async function listeningPid(port: string, options: PrivateMemoryOptions): Promise<Listener> {
 	const windows = (options.platform ?? process.platform) === "win32";
-	const command = windows ? "powershell.exe" : "lsof";
+	const command = windows ? WINDOWS_POWERSHELL : "lsof";
 	const args = windows
 		? [
 				"-NoLogo",

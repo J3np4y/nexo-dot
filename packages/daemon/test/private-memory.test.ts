@@ -262,7 +262,10 @@ describe("private memory ownership safeguards", () => {
 		await owned?.stop();
 		expect(f.kill).toHaveBeenCalledExactlyOnceWith(12345, "SIGTERM");
 		expect(f.runListenerCommand).toHaveBeenCalledTimes(3);
-		expect(f.runListenerCommand.mock.calls[0]?.[0]).toBe("powershell.exe");
+		// By full path: the app can start the daemon with a PATH that does not reach System32.
+		expect(f.runListenerCommand.mock.calls[0]?.[0]).toMatch(
+			/[\\/]System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/,
+		);
 	});
 
 	it.each([
