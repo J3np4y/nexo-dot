@@ -55,9 +55,15 @@ export function commandShell(
 	}
 	// Windows spells the variable `Path` and a copied environment keeps that spelling.
 	const pathKey = Object.keys(env).find((key) => key.toUpperCase() === "PATH");
-	for (const dir of (pathKey ? (env[pathKey] ?? "") : "").split(win32.delimiter)) {
-		if (dir) candidates.push(win32.join(dir, "bash.exe"));
+	const dirs = (pathKey ? (env[pathKey] ?? "") : "").split(win32.delimiter).filter(Boolean);
+	// Git installed elsewhere: its `bin\bash.exe`, found from the `git.exe` on PATH (`cmd`, `bin` or
+	// `mingw64\bin`), as the engine does. Before any `bash.exe`, which is often the WSL launcher.
+	for (const dir of dirs) {
+		if (!exists(win32.join(dir, "git.exe"))) continue;
+		for (const root of [win32.dirname(dir), win32.dirname(win32.dirname(dir))])
+			candidates.push(win32.join(root, "bin", "bash.exe"));
 	}
+	for (const dir of dirs) candidates.push(win32.join(dir, "bash.exe"));
 	const shell = candidates.find((candidate) => exists(candidate));
 	if (!shell) return undefined;
 	return isLegacyWslBashPath(shell) ? { shell, args: ["-s"], stdin: true } : { shell, args: ["-c"] };
