@@ -8,6 +8,7 @@ pub mod daemon;
 pub mod disclaimed;
 pub mod geometry;
 pub mod health;
+mod pulse;
 pub mod journal;
 pub mod migrate;
 pub mod platform;
