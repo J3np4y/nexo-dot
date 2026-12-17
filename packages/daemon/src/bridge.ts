@@ -38,7 +38,7 @@ import {
 import { directAccess, type EngineAccess } from "./engine-access.ts";
 import { DRAFT_STATUS_KEY } from "./extensions/approval-guard.ts";
 import { caraDeEstado, type MascotaSink } from "./mascota.ts";
-import { ModelHealth } from "./model-health.ts";
+import { isAccountFailure, ModelHealth } from "./model-health.ts";
 import { describeTool, textOf } from "./presentation.ts";
 import {
 	LiveModelSwitch,
@@ -178,7 +178,7 @@ export class DotBridge {
 	/** Free OpenRouter models that use tools: the only OpenRouter ones the chat falls back to (L24). */
 	readonly toolModels: ToolModels;
 	/** The answer that failed and has not been replaced yet; its partial text stays on screen. */
-	private failedAnswer: { messageId: string; text: string } | undefined;
+	private failedAnswer: { messageId: string; text: string; reason?: string } | undefined;
 	/** The next text replaces the partial one instead of adding to it. */
 	private replacePartial = false;
 	private ranTools = false;
@@ -1207,6 +1207,7 @@ export class DotBridge {
 			text: failed?.text ?? "",
 			...end,
 		});
+		this.refreshState();
 	}
 
 	/**
@@ -1228,10 +1229,15 @@ export class DotBridge {
 			if (runningKey) {
 				this.failedModels.add(runningKey);
 				this.modelHealth.failed(runningKey);
+				if (isAccountFailure(runningKey, this.failedAnswer?.reason ?? ""))
+					this.modelHealth.accountFailed(runningKey);
 			}
 			const ordered = await this.fallbackModels(runningKey);
 			if (this.lastPrompt !== prompt) return;
-			const next = ordered.find((m) => !this.failedModels.has(`${m.provider}/${m.id}`));
+			const next = ordered.find((m) => {
+				const key = `${m.provider}/${m.id}`;
+				return !this.failedModels.has(key) && !this.modelHealth.accountAside(key);
+			});
 			if (!prompt || !next) return failAll();
 			this.broadcast({
 				type: "toast",
@@ -1429,22 +1435,23 @@ export class DotBridge {
 			case "queue_update":
 				this.onQueueUpdate(event);
 				break;
-			case "agent_settled":
+			case "agent_settled": {
 				// The run may have changed the connector files.
 				this.options.connectors?.enforce();
 				this.runningTools.clear();
 				this.assistantId = undefined;
 				// Anything still queued will not be taken by this run.
+				const leftQueued = this.queued();
 				this.clearQueue();
 				// The title of a new conversation comes from its first message.
 				this.broadcast(this.conversationsPayload());
 				if (this.failedAnswer) {
-					if (!this.stopRequested && this.lastPrompt) {
+					if (!this.stopRequested && this.lastPrompt && !leftQueued) {
 						this.stopRequested = false;
 						void this.retryWithNextModel();
 						break;
 					}
-					this.closeFailedAnswer({ stopped: true });
+					this.closeFailedAnswer(this.stopRequested ? { stopped: true } : { error: ANSWER_FAILED });
 				}
 				this.stopRequested = false;
 				this.settleModelSwitch();
@@ -1452,6 +1459,7 @@ export class DotBridge {
 				else if (this.sending > 0) this.rotationDeferred = true;
 				else this.rotateWhenIdle();
 				break;
+			}
 			case "extension_ui_request":
 				this.onUiRequest(event);
 				break;
@@ -1483,6 +1491,8 @@ export class DotBridge {
 		if (message?.role === "user" && this.hideNextUserMessage) {
 			this.hideNextUserMessage = false;
 		} else if (message?.role === "user") {
+			// A queued message was taken instead of a retry: the failed answer ends before it.
+			if (this.failedAnswer) this.closeFailedAnswer({ error: ANSWER_FAILED });
 			const { text, attachments } = splitAttachments(textOf(message));
 			this.broadcast({
 				type: "user_message",
@@ -1527,8 +1537,12 @@ export class DotBridge {
 		} else if (message.stopReason === "error") {
 			this.log(`assistant error: ${message.errorMessage ?? "unknown"}`);
 			// Hold the error: the engine may retry, or the next model takes over once the run settles.
-			if (this.lastPrompt && !this.queued()) {
-				this.failedAnswer = { messageId, text: text || this.failedAnswer?.text || "" };
+			if (this.lastPrompt) {
+				this.failedAnswer = {
+					messageId,
+					text: text || this.failedAnswer?.text || "",
+					...(message.errorMessage ? { reason: message.errorMessage } : {}),
+				};
 				return;
 			}
 			this.failedAnswer = undefined;
@@ -1636,7 +1650,8 @@ export class DotBridge {
 				return this.supervisor.launched ? "error" : "starting";
 		}
 		if (this.asks.size > 0) return "needs_you";
-		if (!this.supervisor.busy) return "idle";
+		// Between the failed run and the next model's: still answering, so Stop stays on screen.
+		if (!this.supervisor.busy) return this.failedAnswer && this.lastPrompt ? "thinking" : "idle";
 		return this.runningTools.size > 0 ? "working" : "thinking";
 	}
 

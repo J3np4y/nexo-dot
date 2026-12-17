@@ -194,8 +194,10 @@ describe("the in-chat model picker (S32)", () => {
 		client.send({ type: "send", text: "uno" });
 		await client.find("message_done", (m) => m.text === "Echo: uno");
 		expect(prompts()).toHaveLength(3);
+		// Only a list sent after the pick counts: an older one already named fake-model.
+		const seen = client.messages.length;
 		client.send({ type: "model_set", provider: "fake", id: "fake-model" });
-		await client.find("models", (m) => m.current?.id === "fake-model");
+		await client.find("models", (m) => m.current?.id === "fake-model" && client.messages.indexOf(m) >= seen);
 		client.send({ type: "send", text: "dos" });
 		await client.find("message_done", (m) => m.text === "Echo: dos");
 		// fake-model fails again; the next try is the model that answered, not fake-fast.
@@ -366,6 +368,32 @@ describe("the in-chat model picker (S32)", () => {
 		expect(prompts()).toHaveLength(1);
 	});
 
+	it("keeps Stop available while it switches to another model", async () => {
+		const { d } = await setup({ FAKE_AGENT_CUT_MODELS: "fake-model", FAKE_AGENT_SWITCH_DELAY: "300" });
+		const client = await connect(d);
+		client.send({ type: "send", text: "hola" });
+		await client.find("message_done", (m) => m.text === "Echo: hola");
+		const states = client.messages.flatMap((m) => (m.type === "agent_state" ? [m.state] : []));
+		const busy = states.slice(states.indexOf("thinking"));
+		expect(busy.filter((s) => s === "idle").length).toBeLessThanOrEqual(1);
+	});
+
+	it.each([
+		["slowblip", undefined],
+		["slowcut", expect.any(String)],
+	])("shows one bubble per answer with a message queued (%s)", async (text, error) => {
+		const { d } = await setup();
+		const client = await connect(d);
+		client.send({ type: "send", text });
+		await client.find("agent_state", (m) => m.state === "thinking");
+		client.send({ type: "send", text: "after" });
+		await client.find("message_done", (m) => m.text === "Echo: after");
+		const done = client.messages.filter((m) => m.type === "message_done");
+		expect(done).toHaveLength(2);
+		expect(done[0]?.error).toEqual(error);
+		expect(done[1]?.messageId).not.toBe(done[0]?.messageId);
+	});
+
 	it("does not ask a set-aside model first for a new message", async () => {
 		const dataDir = tempDir();
 		writeFileSync(
@@ -386,6 +414,29 @@ describe("the in-chat model picker (S32)", () => {
 		expect(commands().filter((c) => c.type === "set_model")).toHaveLength(2);
 	});
 
+	it("sets aside every Hugging Face model when the account has no credit", async () => {
+		const dataDir = tempDir();
+		writeFileSync(
+			join(dataDir, "openrouter-tool-models.json"),
+			JSON.stringify({ at: Date.now(), models: ["a/free:free"], free: [{ id: "a/free:free" }] }),
+		);
+		const { d, commands } = await setup(
+			{ FAKE_AGENT_OPENROUTER: "1", FAKE_AGENT_HF_NO_CREDIT: "1" },
+			dataDir,
+		);
+		const client = await connect(d);
+		client.send({ type: "model_set", provider: "huggingface", id: "hf/free" });
+		await client.find("models", (m) => m.current?.id === "hf/free");
+		client.send({ type: "send", text: "hola" });
+		await client.find("message_done", (m) => m.text === "Echo: hola");
+		expect(commands().map((c) => c.modelId)).not.toContain("hf/other");
+		client.send({ type: "models_list" });
+		const list = await client.find("models", (m) =>
+			m.groups.some((g) => g.provider === "huggingface" && g.models.every((x) => x.failedAt)),
+		);
+		expect(list.groups.find((g) => g.provider === "huggingface")?.models).toHaveLength(2);
+	});
+
 	it("lists only free OpenRouter and Hugging Face models, saying which use tools", async () => {
 		const dataDir = tempDir();
 		writeFileSync(
@@ -403,7 +454,7 @@ describe("the in-chat model picker (S32)", () => {
 		const ids = (provider: string) =>
 			list.groups.find((g) => g.provider === provider)?.models.map((m) => m.id);
 		expect(ids("openrouter")).toEqual(["a/free:free", "b/no-tools:free"]);
-		expect(ids("huggingface")).toEqual(["hf/free"]);
+		expect(ids("huggingface")).toEqual(["hf/free", "hf/other"]);
 		const openrouter = list.groups.find((g) => g.provider === "openrouter")?.models;
 		expect(openrouter?.map((m) => m.tools)).toEqual([true, false]);
 		expect(ids("fake")).toEqual(["fake-model", "fake-fast"]);

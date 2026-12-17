@@ -563,7 +563,8 @@ process.stdin.on("end", () => process.exit(0));
 			args: ["-e", STUBBORN_AGENT, "--"],
 			stopTimeoutMs: 10,
 			hardStopTimeoutMs: 10,
-			terminationFailureTimeoutMs: 10,
+			// Windows takes a while to report a killed process: the last wait has to cover that.
+			terminationFailureTimeoutMs: 2000,
 			terminateProcessTree: async () => false,
 		});
 		await supervisor.start();
@@ -591,7 +592,8 @@ process.stdin.on("end", () => process.exit(0));
 			args: ["-e", STUBBORN_AGENT, "--"],
 			stopTimeoutMs: 10,
 			hardStopTimeoutMs: 10,
-			terminationFailureTimeoutMs: 10,
+			// Windows takes a while to report a killed process: the last wait has to cover that.
+			terminationFailureTimeoutMs: 2000,
 			terminateProcessTree: async () => false,
 		});
 		await supervisor.start();

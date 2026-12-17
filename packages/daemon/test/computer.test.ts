@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ConnectorInfo, ServerMessage } from "@nexo-dot/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { type DotDaemon, startDaemon } from "../src/daemon.ts";
 import { fakeApp, sendLikeThePanel } from "./fake-app.ts";
@@ -9,6 +9,13 @@ import { fakeAuthRuntime } from "./fake-auth-runtime.ts";
 import { oauthOptions } from "./fake-oauth.ts";
 import { FAKE_AGENT, tempDir, waitFor } from "./helpers.ts";
 import { expectPosixMode } from "./support/posix-modes.ts";
+
+// Windows only admits the app channel the desktop app launched the daemon with; the stand-in used here
+// is admitted by the test. The refusal itself is covered in lifecycle.test.ts.
+vi.mock("../src/windows-app-channel.ts", async (original) => ({
+	...(await original<typeof import("../src/windows-app-channel.ts")>()),
+	isProductionWindowsAppChannel: () => true,
+}));
 
 const HELPER = "http://127.0.0.1:51234/mcp";
 const KEY = "s3cr3t-Computer-Key-0123456789abcdef";
@@ -354,6 +361,7 @@ describe("connectors next to the computer (regression)", () => {
 			["discord", "off"],
 			["slack", "off"],
 			["gmail", "off"],
+			["nexo-apps", "off"],
 			["computer", "connected"],
 		]);
 		expect(Object.keys(servers())).toEqual(["notion", "computer"]);

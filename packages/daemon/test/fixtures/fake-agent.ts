@@ -92,6 +92,7 @@ if (process.env.FAKE_AGENT_OPENROUTER)
 if (process.env.FAKE_AGENT_OPENROUTER)
 	for (const [id, price] of [
 		["hf/free", 0],
+		["hf/other", 0],
 		["hf/paid", 3],
 	] as const)
 		MODELS.push({ id, name: id, provider: "huggingface", cost: { input: price, output: price } });
@@ -333,6 +334,13 @@ async function runPrompt(text: string, images?: Rec[]) {
 		setTimeout(() => process.exit(1), 50);
 		return;
 	}
+	// Like "blip" or a cut answer, after leaving time to queue a message.
+	if (text === "slowblip" || text === "slowcut") {
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		cutAnswer();
+		if (text === "slowblip") assistantText("Echo: slowblip");
+		return endRun();
+	}
 	if (text === "hang") {
 		const stopReason = await new Promise<"aborted" | "error">((resolve) => {
 			hanging = resolve;
@@ -343,6 +351,11 @@ async function runPrompt(text: string, images?: Rec[]) {
 	// Models listed here fail every answer, like a free model that is down or rate limited.
 	if ((process.env.FAKE_AGENT_FAILING_MODELS ?? "").split(",").includes(String(model.id))) {
 		endedAnswer("error", "429 Too Many Requests");
+		return endRun();
+	}
+	// Every Hugging Face model answers like an account without credit.
+	if (process.env.FAKE_AGENT_HF_NO_CREDIT && model.provider === "huggingface") {
+		endedAnswer("error", '402 "Purchase pre-paid credits to continue using Inference Providers."');
 		return endRun();
 	}
 	// These models write part of an answer and then fail, like a quota that runs out.
