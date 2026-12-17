@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -120,6 +120,20 @@ export function ensureMemoryProject(workspace: string, access: EngineAccess = di
 		writeFileSync(temp, `${JSON.stringify({ project_name: MEMORY_PROJECT })}\n`);
 		renameSync(temp, file);
 	});
+}
+
+/**
+ * Makes the assistant's own workspace a Git repository. The engine only remembers the Git identity
+ * of a repository: in any other folder it asks Git again, blocking, dozens of times while starting
+ * (about 4 s on Windows). Without Git the assistant still starts.
+ */
+export function ensureWorkspaceRepo(workspace: string, log: (line: string) => void): void {
+	if (existsSync(join(workspace, ".git"))) return;
+	try {
+		execFileSync("git", ["init", "--quiet"], { cwd: workspace, stdio: "ignore", windowsHide: true });
+	} catch (error) {
+		log(`could not prepare the workspace repository: ${(error as Error).message}`);
+	}
 }
 
 /**
@@ -246,7 +260,10 @@ export function isolatedAgentEnv(
 	return env;
 }
 
-type Listener = { kind: "empty" | "failed" | "ambiguous" } | { kind: "one"; pid: number };
+type Listener =
+	| { kind: "empty" | "ambiguous" }
+	| { kind: "failed"; reason: string }
+	| { kind: "one"; pid: number };
 
 interface PrivateMemoryOptions {
 	platform?: NodeJS.Platform;
@@ -288,7 +305,10 @@ export async function privateMemory(
 	if (before.kind === "one") return undefined;
 	if (before.kind !== "empty") {
 		// Not knowing is no reason to keep the assistant from starting, nor to claim the server.
-		log(`cannot verify private memory listener on port ${port} (${before.kind} lookup); will not stop it`);
+		const why = before.kind === "failed" ? ` [${before.reason}]` : "";
+		log(
+			`cannot verify private memory listener on port ${port} (${before.kind} lookup); will not stop it${why}`,
+		);
 		return undefined;
 	}
 	return {
@@ -358,7 +378,8 @@ function runListenerCommand(
 				resolve({
 					code: error ? (typeof error.code === "number" ? error.code : -1) : 0,
 					stdout: String(stdout),
-					stderr: String(stderr),
+					// A command that could not be started at all writes nothing: its error is the reason.
+					stderr: String(stderr) || (error && typeof error.code !== "number" ? error.message : ""),
 				});
 			},
 		);
@@ -383,14 +404,15 @@ async function listeningPid(port: string, options: PrivateMemoryOptions): Promis
 		const text = result.stdout.trim();
 		// lsof exits 1 for no matches. Missing commands, diagnostics and timeouts are failures.
 		if (!windows && result.code === 1 && !text && !result.stderr.trim()) return { kind: "empty" };
-		if (result.code !== 0 || result.stderr.trim()) return { kind: "failed" };
+		if (result.code !== 0 || result.stderr.trim())
+			return { kind: "failed", reason: `${result.code}: ${result.stderr.trim().slice(0, 160)}` };
 		if (!text) return { kind: "empty" };
 		const values = text.split(/\r?\n/).map((value) => value.trim());
 		if (values.some((value) => !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))))
-			return { kind: "failed" };
+			return { kind: "failed", reason: "unreadable output" };
 		const pids = [...new Set(values.map(Number))];
 		return pids.length === 1 ? { kind: "one", pid: pids[0] as number } : { kind: "ambiguous" };
-	} catch {
-		return { kind: "failed" };
+	} catch (error) {
+		return { kind: "failed", reason: error instanceof Error ? error.message : String(error) };
 	}
 }

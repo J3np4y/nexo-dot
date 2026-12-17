@@ -275,8 +275,12 @@ describe("private memory ownership safeguards", () => {
 		const log = vi.fn();
 		expect(await privateMemory(f.base, f.dataDir, log, undefined, f.options)).toBeUndefined();
 		expect(log).toHaveBeenCalledWith(
-			`cannot verify private memory listener on port ${f.port} (${output.code === 0 && output.stdout.includes("\n") ? "ambiguous" : "failed"} lookup); will not stop it`,
+			expect.stringContaining(
+				`cannot verify private memory listener on port ${f.port} (${output.code === 0 && output.stdout.includes("\n") ? "ambiguous" : "failed"} lookup); will not stop it`,
+			),
 		);
+		// The log says why the lookup failed.
+		if (output.stderr) expect(log).toHaveBeenCalledWith(expect.stringContaining("[2: lookup failed]"));
 		expect(f.kill).not.toHaveBeenCalled();
 	});
 
@@ -313,7 +317,9 @@ describe("private memory ownership safeguards", () => {
 		f.runListenerCommand.mockRejectedValueOnce(new Error("spawn failed"));
 		const log = vi.fn();
 		expect(await privateMemory(f.base, f.dataDir, log, undefined, f.options)).toBeUndefined();
-		expect(log).toHaveBeenCalledWith(expect.stringMatching(/cannot verify .* will not stop it/));
+		expect(log).toHaveBeenCalledWith(
+			expect.stringMatching(/cannot verify .* will not stop it \[spawn failed\]/),
+		);
 		expect(f.kill).not.toHaveBeenCalled();
 	});
 

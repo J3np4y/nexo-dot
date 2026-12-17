@@ -38,6 +38,7 @@ import {
 	claimEngineHome,
 	ensureMemoryProject,
 	ensurePrivateDir,
+	ensureWorkspaceRepo,
 	isolatedAgentEnv,
 	privateMemory,
 } from "./isolation.ts";
@@ -218,6 +219,13 @@ async function startClaimedDaemon(
 	// Observe Windows transport errors during asynchronous memory bootstrap.
 	// Unix retains its original channel-construction timing below.
 	const earlyWindowsApp = process.platform === "win32" ? openApp() : undefined;
+	// Where a slow start spends its time (daemon.log): each line is the time since the previous one.
+	let phaseStart = performance.now();
+	const phase = (name: string) => {
+		const now = performance.now();
+		log(`startup: ${name} +${Math.round(now - phaseStart)} ms`);
+		phaseStart = now;
+	};
 	const token = ensureToken(options.dataDir);
 	const vps = options.vps;
 	// Server mode (S25.8): the daemon's files stay its own, the engine's folders become the engine's,
@@ -236,6 +244,9 @@ async function startClaimedDaemon(
 			: undefined;
 	access(() => mkdirSync(options.workspace, { recursive: true, mode: 0o700 }));
 	ensureMemoryProject(options.workspace, access);
+	// Desktop only, and only the assistant's own folder: one the user chose is never touched.
+	if (!vps && resolve(options.workspace) === resolve(options.dataDir, "workspace"))
+		ensureWorkspaceRepo(options.workspace, log);
 	const folderArgs = options.preferredFolder
 		? [
 				"--append-system-prompt",
@@ -488,6 +499,7 @@ async function startClaimedDaemon(
 		process.env.NEXO_DOT_DATA_DIR = options.dataDir;
 	}
 
+	phase("setup");
 	const server = createServer((req, res) => {
 		const { pathname } = new URL(req.url ?? "/", "http://localhost");
 		if (appsService && pathname.startsWith(APPS_PREFIX)) {
@@ -521,6 +533,7 @@ async function startClaimedDaemon(
 		server.listen(options.port, options.host, () => done());
 	});
 	port = (server.address() as AddressInfo).port;
+	phase("listening");
 
 	let stopped = () => {};
 	const closed = new Promise<void>((done) => {
@@ -597,6 +610,7 @@ async function startClaimedDaemon(
 
 	// Listening first keeps the app's health check answered while its store is asked for the key.
 	await integrity;
+	phase("connectors");
 	// Secrets that files still hold move into the app's store, once; on a server, into its encrypted file.
 	if (app?.connected || (vps && !app && vps.secretsKey))
 		void connectorStore
@@ -616,9 +630,11 @@ async function startClaimedDaemon(
 				log(`could not renew the free models: ${(error as Error).message}`);
 			}
 		}
+		phase("models");
 		await supervisor
 			.start()
 			.catch((error: Error) => log(`agent failed to start: ${error.message}; retrying`));
+		phase("engine");
 	}
 
 	return {

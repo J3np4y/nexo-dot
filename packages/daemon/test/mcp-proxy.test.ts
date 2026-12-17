@@ -43,7 +43,7 @@ type Rec = Record<string, unknown>;
 /** An MCP server behind an in-memory transport: every request it got, and how often it was closed. */
 function memoryUpstream() {
 	const requests: { method: string; params: Rec }[] = [];
-	const state = { closed: 0, connects: 0, dropNext: false };
+	const state = { closed: 0, connects: 0, dropNext: false, holdList: false };
 	const answer = (method: string, params: Rec): { result?: unknown; error?: Rec } => {
 		switch (method) {
 			case "initialize":
@@ -88,6 +88,7 @@ function memoryUpstream() {
 				void server.close();
 				return;
 			}
+			if (state.holdList && message.method === "tools/list") return;
 			void server.send({
 				jsonrpc: "2.0",
 				id: message.id,
@@ -404,6 +405,21 @@ describe("MCP proxy: upstream connections", () => {
 		expect(await client.callTool("search", {})).toMatchObject({ content: [{ text: "ran search" }] });
 		expect(upstream.state.connects).toBe(2);
 		expect(logs.join("\n")).not.toContain("Bearer");
+	});
+
+	it("keeps the upstream when the engine gives up on a request", async () => {
+		const { open, upstream, logs } = await setup();
+		const client = await open();
+		upstream.state.holdList = true;
+		const given = new AbortController();
+		const listing = client.listTools({ signal: given.signal });
+		await waitFor(() => upstream.requests.some((r) => r.method === "tools/list"));
+		given.abort();
+		await expect(listing).rejects.toThrow();
+		upstream.state.holdList = false;
+		await client.listTools();
+		expect([upstream.state.connects, upstream.state.closed]).toEqual([1, 0]);
+		expect(logs.join("\n")).not.toContain("could not reach");
 	});
 
 	it("tells the model why the secret store is unavailable and keeps the reason in the log", async () => {
