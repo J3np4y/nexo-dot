@@ -32,6 +32,8 @@ export function Composer({
 	/** The last message could not go out; its text and files stay for another try (#21). */
 	const [refused, setRefused] = useState(false);
 	const box = useRef<HTMLTextAreaElement>(null);
+	const submitting = useRef(false);
+	const dictated = useRef(false);
 	const recording = voice?.phase === "recording";
 	const voiceStatus = voice?.phase === "transcribing" ? "Transcribing…" : voice?.note;
 
@@ -40,6 +42,7 @@ export function Composer({
 	const draftTaken = voice?.draftTaken;
 	useEffect(() => {
 		if (!draft || !draftTaken) return;
+		dictated.current = true;
 		setText((current) => (current.trim() ? `${current.trimEnd()} ${draft.text}` : draft.text));
 		draftTaken(draft.id);
 		requestAnimationFrame(() => {
@@ -60,19 +63,33 @@ export function Composer({
 
 	async function submit() {
 		const value = text.trim();
-		if ((!value && files.length === 0) || disabled || uploading || blocked) return;
-		// Files upload on send; a failed one keeps the message so sending again retries it.
-		const refs = files.length > 0 ? await attachments?.upload() : undefined;
-		if (files.length > 0 && !refs) return;
-		const message = { type: "send", text: value, requestId: newRequestId() } as const;
-		if (send(refs ? { ...message, attachments: refs } : message) === false) {
-			setRefused(true);
-			return;
-		}
-		setRefused(false);
-		attachments?.clear();
-		voice?.sent();
+		if ((!value && files.length === 0) || disabled || submitting.current || blocked) return;
+
+		// Give edits and dictation their own draft while this snapshot uploads.
+		submitting.current = true;
+		const includedDictation = dictated.current;
+		dictated.current = false;
 		setText("");
+		let sent = false;
+		try {
+			const refs = files.length > 0 ? await attachments?.upload(files) : undefined;
+			if (files.length > 0 && !refs) return;
+			const message = { type: "send", text: value, requestId: newRequestId() } as const;
+			if (send(refs ? { ...message, attachments: refs } : message) === false) {
+				setRefused(true);
+				return;
+			}
+			sent = true;
+			setRefused(false);
+			attachments?.removeSent(files);
+			voice?.sent(includedDictation);
+		} finally {
+			if (!sent) {
+				dictated.current ||= includedDictation;
+				setText((current) => (text && current ? `${text}\n${current}` : text || current));
+			}
+			submitting.current = false;
+		}
 	}
 
 	/** A pasted image becomes an attachment; pasted text stays text. */
@@ -130,7 +147,7 @@ export function Composer({
 							multiple
 							aria-label="Attach files"
 							className="visually-hidden"
-							disabled={disabled || uploading}
+							disabled={disabled}
 							onChange={(event) => {
 								attachments.add(Array.from(event.target.files ?? []));
 								// The same file can be picked again after removing it.

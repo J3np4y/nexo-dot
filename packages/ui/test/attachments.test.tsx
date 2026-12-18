@@ -9,6 +9,7 @@ import type { Send } from "../src/components/types.ts";
 import { type DotState, initialState, reduce } from "../src/store.ts";
 import { createUploader, formatSize, type Uploader, uploadBase } from "../src/uploads.ts";
 import { useAttachments } from "../src/useAttachments.ts";
+import type { VoiceControls } from "../src/useVoice.ts";
 
 const open: DotState = { ...initialState, connection: "open", agentState: "idle" };
 
@@ -34,9 +35,19 @@ function instantUploader() {
 	});
 }
 
-function ComposerWith({ upload, send }: { upload: Uploader; send: Send }) {
+function deferredUpload() {
+	let resolve!: (value: UploadedFile) => void;
+	let reject!: (reason: Error) => void;
+	const promise = new Promise<UploadedFile>((accept, fail) => {
+		resolve = accept;
+		reject = fail;
+	});
+	return { promise, resolve, reject };
+}
+
+function ComposerWith({ upload, send, voice }: { upload: Uploader; send: Send; voice?: VoiceControls }) {
 	const attachments = useAttachments(upload);
-	return <Composer busy={false} disabled={false} send={send} attachments={attachments} />;
+	return <Composer busy={false} disabled={false} send={send} attachments={attachments} voice={voice} />;
 }
 
 const attachInput = () => screen.getByLabelText("Attach files") as HTMLInputElement;
@@ -80,6 +91,85 @@ describe("attaching files in the composer", () => {
 		});
 		expect(screen.queryByRole("list", { name: "Files to send" })).toBeNull();
 		expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
+	});
+
+	it("preserves the next draft and pasted attachment during a delayed upload", async () => {
+		const first = file("first.txt");
+		const pending = deferredUpload();
+		const upload = instantUploader().mockReturnValueOnce(pending.promise);
+		const send = vi.fn<Send>();
+		const voice: VoiceControls = {
+			phase: "idle",
+			elapsed: 0,
+			level: 0,
+			partial: "",
+			speaking: false,
+			muted: false,
+			start: vi.fn(),
+			stop: vi.fn(),
+			cancel: vi.fn(),
+			stopSpeaking: vi.fn(),
+			setMuted: vi.fn(),
+			typed: vi.fn(),
+			sendOnStop: false,
+			setSendOnStop: vi.fn(),
+			draftTaken: vi.fn(),
+			sent: vi.fn(),
+		};
+		const view = render(<ComposerWith upload={upload} send={send} voice={voice} />);
+		await userEvent.upload(attachInput(), first);
+		const box = screen.getByRole("textbox", { name: "Message" });
+		await userEvent.type(box, "first message{Enter}");
+		await userEvent.type(box, "next message{Enter}");
+		fireEvent.paste(box, {
+			clipboardData: { files: [file("next.png", 10, "image/png")], types: ["Files"] },
+		});
+		view.rerender(
+			<ComposerWith upload={upload} send={send} voice={{ ...voice, draft: { id: 1, text: "dictated" } }} />,
+		);
+		expect(send).not.toHaveBeenCalled();
+		expect(upload).toHaveBeenCalledTimes(1);
+		await act(async () => pending.resolve(uploaded(first)));
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(send.mock.calls[0]?.[0]).toMatchObject({
+			text: "first message",
+			attachments: [{ name: "first.txt" }],
+		});
+		expect(box).toHaveValue("next message dictated");
+		expect(voice.sent).toHaveBeenNthCalledWith(1, false);
+		expect(chips().map((c) => c.textContent)).toEqual([expect.stringContaining("next.png")]);
+		await userEvent.type(box, "{Enter}");
+		expect(send).toHaveBeenCalledTimes(2);
+		expect(send.mock.calls[1]?.[0]).toMatchObject({
+			text: "next message dictated",
+			attachments: [{ name: "next.png" }],
+		});
+		expect(voice.sent).toHaveBeenNthCalledWith(2, true);
+	});
+
+	it("restores the original draft and files after an upload error and retries once", async () => {
+		const pending = deferredUpload();
+		const upload = instantUploader().mockReturnValueOnce(pending.promise);
+		const send = vi.fn<Send>();
+		render(<ComposerWith upload={upload} send={send} />);
+		await userEvent.upload(attachInput(), file("first.txt"));
+		const box = screen.getByRole("textbox", { name: "Message" });
+		await userEvent.type(box, "first message{Enter}");
+		await userEvent.type(box, "next message");
+		fireEvent.paste(box, {
+			clipboardData: { files: [file("next.png", 10, "image/png")], types: ["Files"] },
+		});
+		await act(async () => pending.reject(new Error("Upload interrupted")));
+		expect(screen.getByRole("alert")).toHaveTextContent("Upload interrupted");
+		expect(send).not.toHaveBeenCalled();
+		expect(box).toHaveValue("first message\nnext message");
+		expect(chips()).toHaveLength(2);
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(send.mock.calls[0]?.[0]).toMatchObject({
+			text: "first message\nnext message",
+			attachments: [{ name: "first.txt" }, { name: "next.png" }],
+		});
 	});
 
 	it("Composer keeps the draft and attachments when send is refused", async () => {
