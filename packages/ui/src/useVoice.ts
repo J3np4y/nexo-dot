@@ -51,7 +51,7 @@ export interface VoiceControls {
 	/** The input took the draft. */
 	draftTaken(id: number): void;
 	/** The user sent the input: its reply is read aloud when it included a dictation. */
-	sent(): void;
+	sent(includedDictation: boolean): void;
 }
 
 /** Recordings stop on their own so they fit the daemon's WebSocket limit (S30.2). */
@@ -189,8 +189,6 @@ export function useVoice(state: DotState, send: Send): VoiceControls {
 	const sendOnStopNow = useRef(sendOnStop);
 	sendOnStopNow.current = sendOnStop;
 	const [draft, setDraft] = useState<{ id: number; text: string }>();
-	/** The input holds dictated text that has not been sent yet. */
-	const dictated = useRef(false);
 
 	const sendTranscript = useCallback(
 		(transcript: string) => {
@@ -203,7 +201,6 @@ export function useVoice(state: DotState, send: Send): VoiceControls {
 				voiceTurn.current = new Set(latest.current.messages.map((m) => m.id));
 				send({ type: "send", text, requestId: newRequestId() });
 			} else {
-				dictated.current = true;
 				setDraft((previous) => ({ id: (previous?.id ?? 0) + 1, text }));
 			}
 			finish();
@@ -225,9 +222,8 @@ export function useVoice(state: DotState, send: Send): VoiceControls {
 		setDraft((current) => (current?.id === id ? undefined : current));
 	}, []);
 
-	const sent = useCallback(() => {
-		voiceTurn.current = dictated.current ? new Set(latest.current.messages.map((m) => m.id)) : undefined;
-		dictated.current = false;
+	const sent = useCallback((includedDictation: boolean) => {
+		voiceTurn.current = includedDictation ? new Set(latest.current.messages.map((m) => m.id)) : undefined;
 	}, []);
 
 	const begin = useCallback(
