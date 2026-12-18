@@ -593,6 +593,8 @@ fn build_windows(app: &AppHandle, config: &DesktopConfig) -> tauri::Result<()> {
         .title(PANEL_TITLE)
         .inner_size(PANEL_SIZE.0, PANEL_SIZE.1)
         .transparent(true)
+        // Without it, whatever Windows paints under the web view shows through as a white rectangle.
+        .no_redirection_bitmap(true)
         .decorations(false)
         .always_on_top(true)
         .resizable(false)
