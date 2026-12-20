@@ -131,6 +131,7 @@ type PendingAsk = {
 };
 const REMEMBERED_REQUEST_IDS = 500;
 const ANSWER_FAILED = "Something went wrong while answering. Please try again.";
+const MASCOTA_ANSWER_MS = 1100;
 const HISTORY_PAGE = 100;
 
 /**
@@ -163,6 +164,8 @@ export class DotBridge {
 	private readonly supervisor: AgentSupervisor;
 	private readonly options: BridgeOptions;
 	private state: AgentState = "starting";
+	private mascotaResultado: "habla" | "cancelado" | undefined;
+	private mascotaReposo: ReturnType<typeof setTimeout> | undefined;
 	private interrupted = false;
 	private nextMessage = 0;
 	private assistantId: string | undefined;
@@ -473,6 +476,7 @@ export class DotBridge {
 				return;
 			case "abort":
 				if (this.supervisor.busy) this.stopRequested = true;
+				else if (this.failedAnswer) this.mascotaResultado = "cancelado";
 				// Also stops a retry with another model that is about to start.
 				this.dropRetry();
 				await this.supervisor.request({ type: "abort" });
@@ -1405,6 +1409,7 @@ export class DotBridge {
 		switch (event.type) {
 			case "supervisor_state":
 				if (event.state !== "ready") {
+					this.mascotaResultado = undefined;
 					this.stopRequested = false;
 					this.clearRun();
 					this.clearQueue();
@@ -1445,6 +1450,7 @@ export class DotBridge {
 				this.clearQueue();
 				// The title of a new conversation comes from its first message.
 				this.broadcast(this.conversationsPayload());
+				if (this.stopRequested) this.mascotaResultado ??= "cancelado";
 				if (this.failedAnswer) {
 					if (!this.stopRequested && this.lastPrompt && !leftQueued) {
 						this.stopRequested = false;
@@ -1454,6 +1460,7 @@ export class DotBridge {
 					this.closeFailedAnswer(this.stopRequested ? { stopped: true } : { error: ANSWER_FAILED });
 				}
 				this.stopRequested = false;
+				if (this.mascotaResultado) this.refreshState();
 				this.settleModelSwitch();
 				if (this.restartPending) this.restartAgent();
 				else if (this.sending > 0) this.rotationDeferred = true;
@@ -1488,6 +1495,7 @@ export class DotBridge {
 
 	private onMessageStart(event: AgentRecord): void {
 		const message = event.message as { role?: string } | undefined;
+		if (message?.role === "user" || message?.role === "assistant") this.mascotaResultado = undefined;
 		if (message?.role === "user" && this.hideNextUserMessage) {
 			this.hideNextUserMessage = false;
 		} else if (message?.role === "user") {
@@ -1531,10 +1539,12 @@ export class DotBridge {
 		const text = presentText(textOf(message));
 		// The engine ends a stopped answer as "aborted", or as an error when a session switch tore it down.
 		if (message.stopReason === "aborted" || (message.stopReason === "error" && this.stopRequested)) {
+			this.mascotaResultado = "cancelado";
 			const partial = text || this.failedAnswer?.text || "";
 			this.failedAnswer = undefined;
 			this.broadcast({ type: "message_done", messageId, text: partial, stopped: true });
 		} else if (message.stopReason === "error") {
+			this.mascotaResultado = undefined;
 			this.log(`assistant error: ${message.errorMessage ?? "unknown"}`);
 			// Hold the error: the engine may retry, or the next model takes over once the run settles.
 			if (this.lastPrompt) {
@@ -1548,6 +1558,7 @@ export class DotBridge {
 			this.failedAnswer = undefined;
 			this.broadcast({ type: "message_done", messageId, text, error: ANSWER_FAILED });
 		} else {
+			if (text.trim() && message.stopReason !== "toolUse") this.mascotaResultado = "habla";
 			this.failedAnswer = undefined;
 			this.broadcast({ type: "message_done", messageId, text });
 			void this.runningModel()
@@ -1660,7 +1671,25 @@ export class DotBridge {
 		if (next === this.state) return;
 		this.state = next;
 		this.broadcast({ type: "agent_state", state: next });
+		this.refreshMascota(next);
+	}
+
+	private refreshMascota(next: AgentState): void {
+		clearTimeout(this.mascotaReposo);
+		this.mascotaReposo = undefined;
 		const cara = caraDeEstado(next);
+		if (next === "idle") {
+			const resultado = this.mascotaResultado;
+			this.mascotaResultado = undefined;
+			if (resultado) this.toMascota((m) => m.cara(resultado));
+			if (resultado === "habla" && this.options.mascota) {
+				this.mascotaReposo = setTimeout(() => {
+					this.mascotaReposo = undefined;
+					this.toMascota((m) => m.cara("contento"));
+				}, MASCOTA_ANSWER_MS).unref();
+				return;
+			}
+		}
 		if (cara) this.toMascota((m) => m.cara(cara));
 	}
 
