@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DotBridge } from "../src/bridge.ts";
 import { caraDeEstado, type MascotaSink } from "../src/mascota.ts";
 import type { AgentSupervisor } from "../src/supervisor.ts";
-import { fakeSupervisor } from "./helpers.ts";
+import { fakeSupervisor, waitFor } from "./helpers.ts";
 
 const supervisors: AgentSupervisor[] = [];
 afterEach(async () => {
@@ -24,8 +24,9 @@ function setup() {
 		mascota,
 		features: { conversations: true },
 	});
-	bridge.attach({ send: (_: ServerPayload) => {} });
-	return { supervisor, bridge, eventos };
+	const client = { send: (_: ServerPayload) => {} };
+	bridge.attach(client);
+	return { supervisor, bridge, client, eventos };
 }
 
 describe("Dot to the Mascota (S6, T3)", () => {
@@ -44,6 +45,34 @@ describe("Dot to the Mascota (S6, T3)", () => {
 		await supervisor.start();
 		await supervisor.stop();
 		expect(eventos).toEqual(["cara:contento", "cara:neutro"]);
+	});
+
+	it("shows a completed answer before returning to idle", async () => {
+		const { supervisor, bridge, client, eventos } = setup();
+		await supervisor.start();
+		await bridge.handle(client, { type: "send", text: "hello" });
+		await waitFor(() => bridge.agentState === "idle" && eventos.length >= 3);
+		expect(eventos).toEqual(["cara:contento", "cara:pensando", "cara:habla"]);
+		await waitFor(() => eventos.length === 4);
+		expect(eventos.at(-1)).toBe("cara:contento");
+	});
+
+	it("shows a cancellation once and clears any pending return to idle", async () => {
+		const { supervisor, bridge, client, eventos } = setup();
+		await supervisor.start();
+		await bridge.handle(client, { type: "send", text: "hello" });
+		await waitFor(() => eventos.includes("cara:habla"));
+
+		await bridge.handle(client, { type: "send", text: "hang" });
+		await waitFor(() => bridge.agentState === "thinking");
+		// Still thinking when the previous answer would have returned to idle.
+		await new Promise((resolve) => setTimeout(resolve, 1250));
+		expect(eventos.slice(-2)).toEqual(["cara:habla", "cara:pensando"]);
+		await bridge.handle(client, { type: "abort" });
+		await waitFor(() => bridge.agentState === "idle");
+		expect(eventos.slice(3)).toEqual(["cara:pensando", "cara:cancelado", "cara:contento"]);
+		await bridge.handle(client, { type: "abort" });
+		expect(eventos.filter((face) => face === "cara:cancelado")).toHaveLength(1);
 	});
 
 	it("sends warning and error toasts as notices, not info ones", () => {
