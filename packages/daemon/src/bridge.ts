@@ -129,6 +129,11 @@ type PendingAsk = {
 	options?: string[];
 	timer?: NodeJS.Timeout;
 };
+type StartingPrompt = {
+	accepted: Promise<unknown>;
+	retry: boolean;
+	cancellation?: Promise<boolean>;
+};
 const REMEMBERED_REQUEST_IDS = 500;
 const ANSWER_FAILED = "Something went wrong while answering. Please try again.";
 const MASCOTA_ANSWER_MS = 1100;
@@ -186,8 +191,12 @@ export class DotBridge {
 	private replacePartial = false;
 	private ranTools = false;
 	private readonly modelHealth: ModelHealth;
-	/** The engine echoes a retried message; the chat already shows it. */
-	private hideNextUserMessage = false;
+	/** An idle prompt sent to the engine, which may not have acknowledged it yet. */
+	private startingPrompt: StartingPrompt | undefined;
+	/** The echoed text of the current retry, which the chat already shows. */
+	private retryEcho: string | undefined;
+	/** A stop requested before acceptance also covers a reply that finishes before abort arrives. */
+	private discardStartingAnswer = false;
 	/** The conversation switch in progress; messages sent meanwhile wait for it. */
 	private switching: Promise<void> = Promise.resolve();
 	/** Messages waiting for the agent, as shown to the user. */
@@ -438,8 +447,22 @@ export class DotBridge {
 				// Slash commands are typed alone; a message with files always goes to the assistant.
 				if (files.length === 0 && (await this.openScreen(client, message.text))) return;
 				await this.switching;
+				if (!this.supervisor.busy && !this.startingPrompt) {
+					this.dropRetry();
+					await this.leaveSetAsideModel();
+				}
+				while (this.startingPrompt && (!this.supervisor.busy || this.startingPrompt.cancellation)) {
+					const starting = this.startingPrompt;
+					if (starting.retry || starting.cancellation) {
+						if (!(await this.cancelStartingPrompt(starting)))
+							throw new Error("The previous answer is still stopping");
+					} else {
+						await starting.accepted.catch(() => {});
+					}
+					await this.switching;
+				}
+				if (this.discardStartingAnswer) throw new Error("The previous answer is still stopping");
 				if (!this.supervisor.busy) this.dropRetry();
-				if (!this.supervisor.busy) await this.leaveSetAsideModel();
 				this.interrupted = false;
 				const busy = this.supervisor.busy;
 				const prompt =
@@ -457,9 +480,8 @@ export class DotBridge {
 				}
 				this.sending += 1;
 				try {
-					await this.supervisor.request(
-						busy ? { type: "prompt", ...prompt, streamingBehavior: "steer" } : { type: "prompt", ...prompt },
-					);
+					if (busy) await this.supervisor.request({ type: "prompt", ...prompt, streamingBehavior: "steer" });
+					else await this.startPrompt({ type: "prompt", ...prompt });
 					if (message.attachments) this.options.uploads?.consume(message.attachments);
 				} finally {
 					this.sending -= 1;
@@ -475,11 +497,7 @@ export class DotBridge {
 				await this.supervisor.request({ type: "steer", message: message.text });
 				return;
 			case "abort":
-				if (this.supervisor.busy) this.stopRequested = true;
-				else if (this.failedAnswer) this.mascotaResultado = "cancelado";
-				// Also stops a retry with another model that is about to start.
-				this.dropRetry();
-				await this.supervisor.request({ type: "abort" });
+				await this.stopAnswer();
 				return;
 			case "ui_response": {
 				const pending = this.asks.get(message.requestId);
@@ -516,7 +534,6 @@ export class DotBridge {
 			}
 			case "new_conversation":
 				if (!this.conversationsOn(client)) return;
-				this.dropRetry();
 				await this.changeConversation(async () => {
 					await this.switchAfterStop(() => this.supervisor.request({ type: "new_session" }));
 					this.afterConversationChange();
@@ -536,7 +553,6 @@ export class DotBridge {
 					});
 					return;
 				}
-				this.dropRetry();
 				await this.changeConversation(async () => {
 					await this.switchAfterStop(() =>
 						this.supervisor.request({ type: "switch_session", sessionPath: path }),
@@ -558,7 +574,6 @@ export class DotBridge {
 				}
 				// The open conversation is left first, so the engine never writes to a moved file.
 				if (this.supervisor.sessionFile && resolve(this.supervisor.sessionFile) === resolve(path)) {
-					this.dropRetry();
 					await this.changeConversation(async () => {
 						await this.switchAfterStop(() => this.supervisor.request({ type: "new_session" }));
 						this.afterConversationChange();
@@ -792,6 +807,15 @@ export class DotBridge {
 	 * the run to settle, then switch; that stop is intentional, not an error.
 	 */
 	private async switchAfterStop(switchTo: () => Promise<unknown>): Promise<void> {
+		const starting = this.startingPrompt;
+		if (starting && (!this.supervisor.busy || starting.cancellation)) {
+			if (!(await this.cancelStartingPrompt(starting))) {
+				this.log("the running answer did not stop in time; switching anyway");
+			}
+			await switchTo();
+			return;
+		}
+		this.dropRetry();
 		if (!this.supervisor.busy) {
 			await switchTo();
 			return;
@@ -805,6 +829,63 @@ export class DotBridge {
 		} finally {
 			this.stopRequested = false;
 		}
+	}
+
+	private async stopAnswer(): Promise<void> {
+		const starting = this.startingPrompt;
+		if (starting && (!this.supervisor.busy || starting.cancellation)) {
+			await this.cancelStartingPrompt(starting);
+			return;
+		}
+		if (this.supervisor.busy) this.stopRequested = true;
+		else if (this.failedAnswer) this.mascotaResultado = "cancelado";
+		this.dropRetry();
+		await this.supervisor.request({ type: "abort" });
+	}
+
+	private async startPrompt(prompt: AgentRecord, retry = false): Promise<void> {
+		if (retry) this.retryEcho = String(prompt.message);
+		const starting: StartingPrompt = { accepted: this.supervisor.request(prompt), retry };
+		this.startingPrompt = starting;
+		this.refreshState();
+		try {
+			await starting.accepted;
+		} catch (error) {
+			if (retry) this.retryEcho = undefined;
+			throw error;
+		} finally {
+			if (!starting.cancellation) {
+				this.startingPrompt = undefined;
+				this.refreshState();
+			}
+		}
+	}
+
+	private cancelStartingPrompt(starting: StartingPrompt): Promise<boolean> {
+		if (starting.cancellation) return starting.cancellation;
+		this.discardStartingAnswer = true;
+		this.stopRequested = true;
+		this.dropRetry();
+		starting.cancellation = starting.accepted
+			.then(
+				async () => {
+					if (!this.supervisor.busy) return true;
+					const settled = this.nextSettle(this.options.stopTimeoutMs ?? 10_000);
+					await this.supervisor.request({ type: "abort" });
+					return settled;
+				},
+				() => {
+					this.stopRequested = false;
+					this.discardStartingAnswer = false;
+					if (this.failedAnswer) this.closeFailedAnswer({ stopped: true });
+					return true;
+				},
+			)
+			.finally(() => {
+				this.startingPrompt = undefined;
+				this.refreshState();
+			});
+		return starting.cancellation;
 	}
 
 	/** Resolves true when the run settles or the agent goes away, false after `timeoutMs`. */
@@ -1197,7 +1278,9 @@ export class DotBridge {
 	 */
 	private dropRetry(): void {
 		this.lastPrompt = undefined;
-		if (!this.supervisor.busy && this.failedAnswer) this.closeFailedAnswer({ stopped: true });
+		if (!this.supervisor.busy && !this.discardStartingAnswer && this.failedAnswer) {
+			this.closeFailedAnswer({ stopped: true });
+		}
 	}
 
 	/** Ends the failed answer: what it wrote stays, with the error or as stopped. */
@@ -1250,18 +1333,20 @@ export class DotBridge {
 			});
 			const outcome = await this.liveSwitch.switchTo({ model: `${next.provider}/${next.id}` });
 			if (outcome === "failed") {
+				if (this.lastPrompt !== prompt) return;
 				this.failedModels.add(`${next.provider}/${next.id}`);
 				return this.retryWithNextModel();
 			}
 			this.afterModelSwitch();
 			if (this.lastPrompt !== prompt) return;
-			this.hideNextUserMessage = true;
-			await this.supervisor.request({
-				type: "prompt",
-				...(this.ranTools ? { message: CONTINUE_PROMPT } : prompt),
-			});
+			await this.startPrompt(
+				{
+					type: "prompt",
+					...(this.ranTools ? { message: CONTINUE_PROMPT } : prompt),
+				},
+				true,
+			);
 		} catch (error) {
-			this.hideNextUserMessage = false;
 			this.log(`could not retry with another model: ${(error as Error).message}`);
 			if (this.lastPrompt === prompt) failAll();
 		}
@@ -1411,6 +1496,8 @@ export class DotBridge {
 				if (event.state !== "ready") {
 					this.mascotaResultado = undefined;
 					this.stopRequested = false;
+					this.discardStartingAnswer = false;
+					this.retryEcho = undefined;
 					this.clearRun();
 					this.clearQueue();
 				} else {
@@ -1445,12 +1532,17 @@ export class DotBridge {
 				this.options.connectors?.enforce();
 				this.runningTools.clear();
 				this.assistantId = undefined;
+				this.retryEcho = undefined;
 				// Anything still queued will not be taken by this run.
 				const leftQueued = this.queued();
 				this.clearQueue();
 				// The title of a new conversation comes from its first message.
 				this.broadcast(this.conversationsPayload());
 				if (this.stopRequested) this.mascotaResultado ??= "cancelado";
+				if (this.discardStartingAnswer) {
+					this.discardStartingAnswer = false;
+					this.closeFailedAnswer({ stopped: true });
+				}
 				if (this.failedAnswer) {
 					if (!this.stopRequested && this.lastPrompt && !leftQueued) {
 						this.stopRequested = false;
@@ -1496,12 +1588,15 @@ export class DotBridge {
 	private onMessageStart(event: AgentRecord): void {
 		const message = event.message as { role?: string } | undefined;
 		if (message?.role === "user" || message?.role === "assistant") this.mascotaResultado = undefined;
-		if (message?.role === "user" && this.hideNextUserMessage) {
-			this.hideNextUserMessage = false;
-		} else if (message?.role === "user") {
+		if (message?.role === "user") {
+			const rawText = textOf(message);
+			if (rawText === this.retryEcho) {
+				this.retryEcho = undefined;
+				return;
+			}
 			// A queued message was taken instead of a retry: the failed answer ends before it.
 			if (this.failedAnswer) this.closeFailedAnswer({ error: ANSWER_FAILED });
-			const { text, attachments } = splitAttachments(textOf(message));
+			const { text, attachments } = splitAttachments(rawText);
 			this.broadcast({
 				type: "user_message",
 				messageId: `u${++this.nextMessage}`,
@@ -1517,6 +1612,7 @@ export class DotBridge {
 	}
 
 	private onMessageUpdate(event: AgentRecord): void {
+		if (this.discardStartingAnswer) return;
 		const update = event.assistantMessageEvent as { type?: string; delta?: unknown } | undefined;
 		if (update?.type !== "text_delta" || typeof update.delta !== "string") return;
 		this.assistantId ??= `m${++this.nextMessage}`;
@@ -1534,7 +1630,7 @@ export class DotBridge {
 		const message = event.message as
 			| { role?: string; stopReason?: string; errorMessage?: string }
 			| undefined;
-		if (message?.role !== "assistant") return;
+		if (message?.role !== "assistant" || this.discardStartingAnswer) return;
 		const messageId = this.assistantId ?? `m${++this.nextMessage}`;
 		const text = presentText(textOf(message));
 		// The engine ends a stopped answer as "aborted", or as an error when a session switch tore it down.
@@ -1570,6 +1666,7 @@ export class DotBridge {
 	}
 
 	private onTool(event: AgentRecord): void {
+		if (this.discardStartingAnswer) return;
 		const id = String(event.toolCallId ?? "");
 		const started = event.type === "tool_execution_start";
 		if (started) this.ranTools = true;
@@ -1662,7 +1759,9 @@ export class DotBridge {
 		}
 		if (this.asks.size > 0) return "needs_you";
 		// Between the failed run and the next model's: still answering, so Stop stays on screen.
-		if (!this.supervisor.busy) return this.failedAnswer && this.lastPrompt ? "thinking" : "idle";
+		if (!this.supervisor.busy) {
+			return this.startingPrompt || (this.failedAnswer && this.lastPrompt) ? "thinking" : "idle";
+		}
 		return this.runningTools.size > 0 ? "working" : "thinking";
 	}
 

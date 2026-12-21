@@ -23,7 +23,7 @@ async function setup(env: NodeJS.ProcessEnv) {
 	const client = { send: (payload: ServerPayload) => received.push(payload) };
 	bridge.attach(client);
 	await supervisor.start();
-	return { bridge, client, received, logs };
+	return { bridge, client, received, logs, supervisor };
 }
 
 describe("stopping before a switch", () => {
@@ -51,5 +51,69 @@ describe("stopping before a switch", () => {
 			),
 		);
 		expect(failed.stopped).toBeUndefined();
+	});
+});
+
+async function delayedPrompt(n: number, text: string) {
+	const context = await setup({ FAKE_AGENT_FAILING_MODELS: "fake-model" });
+	const { supervisor } = context;
+	const request = supervisor.request.bind(supervisor);
+	let reached = () => {};
+	const pending = new Promise<void>((resolve) => {
+		reached = resolve;
+	});
+	let count = 0;
+	supervisor.request = async (command) => {
+		if (command.type === "prompt" && ++count === n) {
+			reached();
+			await new Promise((resolve) => setTimeout(resolve, 200));
+		}
+		return request(command);
+	};
+	const sent = context.bridge.handle(context.client, { type: "send", text });
+	await pending;
+	return { ...context, sent };
+}
+
+describe("while a prompt is being accepted", () => {
+	it("stops a retry without showing a second answer", async () => {
+		const { bridge, client, received } = await delayedPrompt(2, "hola");
+		await bridge.handle(client, { type: "abort" });
+		await new Promise((resolve) => setTimeout(resolve, 350));
+		expect(received.filter((p) => p.type === "message_done")).toMatchObject([{ stopped: true }]);
+		expect(bridge.agentState).toBe("idle");
+	});
+
+	it("shows the replacement message and answers it once", async () => {
+		const { bridge, client, received } = await delayedPrompt(2, "uno");
+		await bridge.handle(client, { type: "send", text: "dos" });
+		await new Promise((resolve) => setTimeout(resolve, 350));
+		expect(received.filter((p) => p.type === "user_message")).toMatchObject([
+			{ text: "uno" },
+			{ text: "dos" },
+		]);
+		expect(received.filter((p) => p.type === "message_done")).toMatchObject([
+			{ stopped: true },
+			{ text: "Echo: dos" },
+		]);
+	});
+
+	it("stops the first prompt and returns to idle", async () => {
+		const { bridge, client, sent, received } = await delayedPrompt(1, "hang");
+		await bridge.handle(client, { type: "abort" });
+		await sent;
+		expect(received.filter((p) => p.type === "user_message")).toMatchObject([{ text: "hang" }]);
+		expect(bridge.agentState).toBe("idle");
+		expect(received.filter((p) => p.type === "message_done")).toMatchObject([{ stopped: true }]);
+	});
+
+	it("stops a prompt awaiting acceptance before showing the new conversation", async () => {
+		const { bridge, client, received } = await delayedPrompt(1, "hang");
+		await bridge.handle(client, { type: "new_conversation" });
+		const stopped = received.findIndex((p) => p.type === "message_done" && p.stopped);
+		const history = received.findIndex((p) => p.type === "history");
+		expect(stopped).toBeGreaterThanOrEqual(0);
+		expect(history).toBeGreaterThan(stopped);
+		expect(bridge.agentState).toBe("idle");
 	});
 });
