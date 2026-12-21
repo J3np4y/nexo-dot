@@ -170,10 +170,12 @@ export class AgentSupervisor {
 	}
 
 	/** Sends a command and resolves with its successful response. */
-	async request(command: AgentRecord): Promise<RpcResponse> {
+	async request(command: AgentRecord, signal?: AbortSignal): Promise<RpcResponse> {
+		signal?.throwIfAborted();
 		if (this.state !== "ready") throw new Error("Agent is not ready");
 		const settledBefore = this.settledRuns;
 		const response = await this.rawRequest(command, this.options.requestTimeoutMs ?? 300_000);
+		signal?.throwIfAborted();
 		// The run may already have settled before this response was handled.
 		if (
 			command.type === "prompt" &&
@@ -182,7 +184,12 @@ export class AgentSupervisor {
 		) {
 			this.busy = true;
 		}
-		if (command.type === "new_session" || command.type === "switch_session") await this.refreshSession();
+		if (command.type === "new_session" || command.type === "switch_session") {
+			if ((response.data as { cancelled?: boolean } | undefined)?.cancelled === true) {
+				throw new Error(`The agent cancelled ${command.type}`);
+			}
+			await this.refreshSession();
+		}
 		// A switch answers with the new model.
 		if (command.type === "set_model") this.applyModel(response.data);
 		if (command.type === "cycle_model") this.applyModel((response.data as { model?: unknown } | null)?.model);
@@ -193,6 +200,28 @@ export class AgentSupervisor {
 	send(record: AgentRecord): void {
 		if (this.state !== "ready" || !this.child?.stdin?.writable) throw new Error("Agent is not ready");
 		this.child.stdin.write(encodeRecord(record));
+	}
+
+	/** Gives a pending command a bounded wait for the supervisor's normal recovery. */
+	waitForReady(): Promise<void> {
+		if (this.state === "ready") return Promise.resolve();
+		if (this.state === "stopped" || this.stopping) return Promise.reject(new Error("Agent is stopped"));
+		const backoff = this.options.backoffMs ?? DEFAULT_BACKOFF_MS;
+		const timeoutMs = (this.options.startTimeoutMs ?? 60_000) + Math.max(1000, ...backoff);
+		return new Promise((resolve, reject) => {
+			const finish = (error?: Error) => {
+				clearTimeout(timer);
+				off();
+				if (error) reject(error);
+				else resolve();
+			};
+			const off = this.onEvent((event) => {
+				if (event.type !== "supervisor_state") return;
+				if (event.state === "ready") finish();
+				else if (event.state === "stopped") finish(new Error("Agent stopped while recovering"));
+			});
+			const timer = setTimeout(() => finish(new Error("Agent did not recover in time")), timeoutMs);
+		});
 	}
 
 	/**

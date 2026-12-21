@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
 	type AgentState,
@@ -30,6 +30,8 @@ import {
 	archiveConversation,
 	CONTINUE_PROMPT,
 	conversationIdOf,
+	discardedEntryIds,
+	HistoryOmissions,
 	type HistoryPage,
 	listConversations,
 	pageHistory,
@@ -50,7 +52,7 @@ import {
 	toModelOptions,
 } from "./profiles.ts";
 import { DEFAULT_ROTATION, type RotationLimits, SessionRotator } from "./rotation.ts";
-import type { AgentRecord, AgentSupervisor, SupervisorEvent } from "./supervisor.ts";
+import type { AgentRecord, AgentSupervisor, RpcResponse, SupervisorEvent } from "./supervisor.ts";
 import { ToolModels, withTools } from "./tool-models.ts";
 import { composePrompt, type StoredFile, splitAttachments, type UploadStore } from "./uploads.ts";
 import type { VoiceService } from "./voice.ts";
@@ -129,6 +131,22 @@ type PendingAsk = {
 	options?: string[];
 	timer?: NodeJS.Timeout;
 };
+type ConversationChange = {
+	result: Promise<boolean>;
+	pending: boolean;
+	waitingSends?: Promise<unknown>;
+};
+
+type PromptAttempt = {
+	accepted: Promise<RpcResponse>;
+	awaitingAcceptance: boolean;
+	controller: AbortController;
+	retry: boolean;
+	history?: { file: string; offset: number };
+	discarded: string[];
+	turn: "opening" | "answering" | "queued";
+	cancellation?: Promise<boolean>;
+};
 const REMEMBERED_REQUEST_IDS = 500;
 const ANSWER_FAILED = "Something went wrong while answering. Please try again.";
 const MASCOTA_ANSWER_MS = 1100;
@@ -186,10 +204,15 @@ export class DotBridge {
 	private replacePartial = false;
 	private ranTools = false;
 	private readonly modelHealth: ModelHealth;
-	/** The engine echoes a retried message; the chat already shows it. */
-	private hideNextUserMessage = false;
-	/** The conversation switch in progress; messages sent meanwhile wait for it. */
-	private switching: Promise<void> = Promise.resolve();
+	/** An idle prompt sent to the engine, which may not have acknowledged it yet. */
+	private startingPrompt: PromptAttempt | undefined;
+	/** The opening turn of the run created by an idle prompt, kept through settlement for history. */
+	private promptRun: PromptAttempt | undefined;
+	/** A stop requested before acceptance also covers a reply that finishes before abort arrives. */
+	private cancelledPrompt: PromptAttempt | undefined;
+	/** Keep the last result so a send preparing its prompt can detect a change that already finished. */
+	private conversationChange: ConversationChange | undefined;
+	private readonly historyOmissions: HistoryOmissions;
 	/** Messages waiting for the agent, as shown to the user. */
 	private queue: MessageQueue = { steering: [], followUp: [] };
 	/** Messages on their way to the agent; the session is never rotated under them. */
@@ -205,6 +228,9 @@ export class DotBridge {
 		this.options = options;
 		this.liveSwitch = new LiveModelSwitch(supervisor, (line) => this.log(line));
 		this.sessionDir = join(options.dataDir, "sessions");
+		this.historyOmissions = new HistoryOmissions(join(options.dataDir, "history-omissions.json"), (line) =>
+			this.log(line),
+		);
 		this.modelHealth = new ModelHealth(join(options.dataDir, "model-health.json"));
 		this.toolModels = new ToolModels(options.dataDir);
 		this.features = options.features ?? { conversations: false };
@@ -423,63 +449,14 @@ export class DotBridge {
 		switch (message.type) {
 			case "hello":
 				return;
-			case "send": {
-				if (isBlockedInput(message.text)) {
-					this.deliver(client, {
-						type: "error",
-						code: "unsupported",
-						message: "I can't run that command here.",
-					});
-					return;
-				}
-				if (message.requestId && this.alreadySeen(message.requestId)) return;
-				const files = message.attachments ? this.attachedFiles(client, message.attachments) : [];
-				if (!files) return;
-				// Slash commands are typed alone; a message with files always goes to the assistant.
-				if (files.length === 0 && (await this.openScreen(client, message.text))) return;
-				await this.switching;
-				if (!this.supervisor.busy) this.dropRetry();
-				if (!this.supervisor.busy) await this.leaveSetAsideModel();
-				this.interrupted = false;
-				const busy = this.supervisor.busy;
-				const prompt =
-					files.length > 0
-						? composePrompt(message.text, files, {
-								images: this.supervisor.modelImages,
-								// The stored file may have been swapped for a link since: read it as the engine.
-								read: (path) => this.engine(() => readFileSync(path)),
-							})
-						: { message: message.text };
-				if (!busy) {
-					this.lastPrompt = prompt;
-					this.failedModels.clear();
-					this.ranTools = false;
-				}
-				this.sending += 1;
-				try {
-					await this.supervisor.request(
-						busy ? { type: "prompt", ...prompt, streamingBehavior: "steer" } : { type: "prompt", ...prompt },
-					);
-					if (message.attachments) this.options.uploads?.consume(message.attachments);
-				} finally {
-					this.sending -= 1;
-					// The run may have settled before the answer to this prompt was handled.
-					if (this.sending === 0 && this.rotationDeferred) {
-						this.rotationDeferred = false;
-						if (!this.supervisor.busy) this.rotateWhenIdle();
-					}
-				}
+			case "send":
+				await this.sendMessage(client, message);
 				return;
-			}
 			case "steer":
 				await this.supervisor.request({ type: "steer", message: message.text });
 				return;
 			case "abort":
-				if (this.supervisor.busy) this.stopRequested = true;
-				else if (this.failedAnswer) this.mascotaResultado = "cancelado";
-				// Also stops a retry with another model that is about to start.
-				this.dropRetry();
-				await this.supervisor.request({ type: "abort" });
+				await this.stopAnswer();
 				return;
 			case "ui_response": {
 				const pending = this.asks.get(message.requestId);
@@ -516,10 +493,10 @@ export class DotBridge {
 			}
 			case "new_conversation":
 				if (!this.conversationsOn(client)) return;
-				this.dropRetry();
 				await this.changeConversation(async () => {
-					await this.switchAfterStop(() => this.supervisor.request({ type: "new_session" }));
+					await this.switchAfterStop({ type: "new_session" });
 					this.afterConversationChange();
+					return true;
 				});
 				return;
 			case "list_conversations":
@@ -527,21 +504,23 @@ export class DotBridge {
 				return;
 			case "open_conversation": {
 				if (!this.conversationsOn(client)) return;
-				const path = this.engine(() => resolveConversation(this.sessionDir, message.conversationId));
-				if (!path) {
-					this.deliver(client, {
-						type: "error",
-						code: "conversation_not_found",
-						message: "That conversation does not exist.",
-					});
-					return;
-				}
-				this.dropRetry();
 				await this.changeConversation(async () => {
-					await this.switchAfterStop(() =>
-						this.supervisor.request({ type: "switch_session", sessionPath: path }),
-					);
-					this.afterConversationChange(await this.currentHistory());
+					const path = this.engine(() => resolveConversation(this.sessionDir, message.conversationId));
+					if (!path) {
+						this.deliver(client, {
+							type: "error",
+							code: "conversation_not_found",
+							message: "That conversation does not exist.",
+						});
+						return false;
+					}
+					await this.switchAfterStop({ type: "switch_session", sessionPath: path });
+					const history = await this.currentHistory();
+					if (!this.engine(() => resolveConversation(this.sessionDir, message.conversationId))) {
+						throw new Error("The requested conversation disappeared during the switch");
+					}
+					this.afterConversationChange(history);
+					return true;
 				});
 				return;
 			}
@@ -558,10 +537,10 @@ export class DotBridge {
 				}
 				// The open conversation is left first, so the engine never writes to a moved file.
 				if (this.supervisor.sessionFile && resolve(this.supervisor.sessionFile) === resolve(path)) {
-					this.dropRetry();
 					await this.changeConversation(async () => {
-						await this.switchAfterStop(() => this.supervisor.request({ type: "new_session" }));
+						await this.switchAfterStop({ type: "new_session" });
 						this.afterConversationChange();
+						return true;
 					});
 				}
 				this.engine(() => archiveConversation(this.sessionDir, path));
@@ -721,19 +700,124 @@ export class DotBridge {
 				this.deliver(client, {
 					type: "history",
 					...this.conversationRef(),
-					...(this.supervisor.state === "ready"
-						? await this.currentHistory()
-						: this.engine(() => pageHistory(this.chain(), this.pageSize()))),
+					...(this.supervisor.state === "ready" ? await this.currentHistory() : this.historyPage()),
 				});
 				return;
 			case "get_earlier":
 				this.deliver(client, {
 					type: "earlier",
 					before: message.before,
-					...this.engine(() => pageHistory(this.chain(), this.pageSize(), message.before)),
+					...this.historyPage(message.before),
 				});
 				return;
 		}
+	}
+
+	private async sendMessage(
+		client: BridgeClient,
+		message: Extract<ClientMessage, { type: "send" }>,
+	): Promise<void> {
+		if (isBlockedInput(message.text)) {
+			this.deliver(client, { type: "error", code: "unsupported", message: "I can't run that command here." });
+			return;
+		}
+		if (message.requestId && this.alreadySeen(message.requestId)) return;
+		const files = message.attachments ? this.attachedFiles(client, message.attachments) : [];
+		if (!files) return;
+
+		let releaseSend!: () => void;
+		const submitted = new Promise<void>((resolve) => {
+			releaseSend = resolve;
+		});
+		const reserveSend = (change: ConversationChange) => {
+			change.waitingSends = Promise.all([change.waitingSends, submitted]);
+			return change;
+		};
+		const originalChange = this.conversationChange;
+		let destination = originalChange?.pending ? reserveSend(originalChange) : undefined;
+		try {
+			// Slash commands are typed alone; a message with files always goes to the assistant.
+			if (files.length === 0 && (await this.openScreen(client, message.text))) return;
+			let preparedModel = false;
+			let confirmed = false;
+			let target: string | undefined;
+			for (;;) {
+				const change = this.conversationChange;
+				if (!destination && change && change !== originalChange) destination = reserveSend(change);
+				if (destination && !confirmed) {
+					if (!(await destination.result)) {
+						this.reportUnsentMessage(client);
+						return;
+					}
+					confirmed = true;
+					target = this.supervisor.sessionFile;
+				}
+				if (!preparedModel) {
+					preparedModel = true;
+					if (!this.supervisor.busy && !this.startingPrompt) {
+						this.dropRetry();
+						await this.leaveSetAsideModel();
+						continue;
+					}
+				}
+				const starting = this.startingPrompt;
+				if (!starting || (this.supervisor.busy && !starting.cancellation)) break;
+				if (starting.retry || starting.cancellation) {
+					if (!(await this.cancelStartingPrompt(starting)))
+						throw new Error("The previous answer is still stopping");
+				} else {
+					await starting.accepted.catch(() => {});
+				}
+			}
+			if (destination && target !== this.supervisor.sessionFile) {
+				this.reportUnsentMessage(client);
+				return;
+			}
+			if (this.cancelledPrompt) throw new Error("The previous answer is still stopping");
+			if (!this.supervisor.busy) this.dropRetry();
+			this.interrupted = false;
+			const busy = this.supervisor.busy;
+			const prompt =
+				files.length > 0
+					? composePrompt(message.text, files, {
+							images: this.supervisor.modelImages,
+							// The stored file may have been swapped for a link since: read it as the engine.
+							read: (path) => this.engine(() => readFileSync(path)),
+						})
+					: { message: message.text };
+			if (!busy) {
+				this.lastPrompt = prompt;
+				this.failedModels.clear();
+				this.ranTools = false;
+			}
+			this.sending += 1;
+			try {
+				const accepted = busy
+					? this.supervisor.request({ type: "prompt", ...prompt, streamingBehavior: "steer" })
+					: this.startPrompt({ type: "prompt", ...prompt });
+				// A later switch can stop this answer as usual once the prompt is on its way.
+				releaseSend();
+				await accepted;
+				if (message.attachments) this.options.uploads?.consume(message.attachments);
+			} finally {
+				this.sending -= 1;
+				// The run may have settled before the answer to this prompt was handled.
+				if (this.sending === 0 && this.rotationDeferred) {
+					this.rotationDeferred = false;
+					if (!this.supervisor.busy) this.rotateWhenIdle();
+				}
+			}
+		} finally {
+			releaseSend();
+		}
+	}
+
+	private reportUnsentMessage(client: BridgeClient): void {
+		this.deliver(client, {
+			type: "error",
+			code: "command_failed",
+			message: "The conversation change failed. Your message was not sent.",
+		});
 	}
 
 	/** `/login`, `/profiles`, and `/connectors` open their screen instead of reaching the assistant. */
@@ -779,10 +863,21 @@ export class DotBridge {
 		return false;
 	}
 
-	/** Runs a conversation switch; a message sent meanwhile goes to the new conversation, after its history. */
-	private changeConversation(change: () => Promise<void>): Promise<void> {
-		const run = change();
-		this.switching = run.catch(() => {});
+	/** Changes run in order; a waiting send needs the result of the change as well as its completion. */
+	private changeConversation(change: () => Promise<boolean>): Promise<boolean> {
+		const previous = this.conversationChange;
+		const run = Promise.resolve(previous?.result)
+			.then(() => previous?.waitingSends)
+			.then(change);
+		const attempt: ConversationChange = {
+			pending: true,
+			result: run
+				.catch(() => false)
+				.finally(() => {
+					attempt.pending = false;
+				}),
+		};
+		this.conversationChange = attempt;
 		return run;
 	}
 
@@ -791,20 +886,169 @@ export class DotBridge {
 	 * would land in the new conversation. Stop it first and wait (bounded) for
 	 * the run to settle, then switch; that stop is intentional, not an error.
 	 */
-	private async switchAfterStop(switchTo: () => Promise<unknown>): Promise<void> {
+	private async switchAfterStop(
+		command: { type: "new_session" } | { type: "switch_session"; sessionPath: string },
+	): Promise<void> {
+		const switchTo = async () => {
+			const previous = this.supervisor.sessionFile;
+			await this.supervisor.request(command);
+			const current = this.supervisor.sessionFile;
+			if (
+				!current ||
+				(command.type === "switch_session"
+					? resolve(current) !== resolve(command.sessionPath)
+					: current === previous)
+			) {
+				throw new Error("The agent did not open the requested conversation");
+			}
+		};
+		const starting = this.startingPrompt;
+		if (starting && (!this.supervisor.busy || starting.cancellation)) {
+			let timer: NodeJS.Timeout | undefined;
+			const deadline = new Promise<false>((resolve) => {
+				timer = setTimeout(() => resolve(false), this.options.stopTimeoutMs ?? 10_000);
+			});
+			const stopped = await Promise.race([this.cancelStartingPrompt(starting), deadline]).finally(() =>
+				clearTimeout(timer),
+			);
+			if (!stopped) {
+				this.log("the running answer did not stop in time; switching anyway");
+				if (starting.awaitingAcceptance) {
+					// An engine still preparing the prompt may also block its own session switch.
+					// Retire that process before opening the next conversation.
+					starting.controller.abort();
+					if (this.startingPrompt === starting) this.startingPrompt = undefined;
+					if (this.cancelledPrompt === starting) this.closeCancelledTurn();
+					try {
+						await this.supervisor.restart();
+					} catch (error) {
+						if (this.supervisor.state !== "restarting") throw error;
+						// No session command has been sent yet. Let the supervisor finish its respawn.
+						await this.supervisor.waitForReady();
+					}
+				}
+			}
+			await switchTo();
+			return;
+		}
+		this.dropRetry();
 		if (!this.supervisor.busy) {
 			await switchTo();
 			return;
 		}
 		this.stopRequested = true;
 		try {
-			const settled = this.nextSettle(this.options.stopTimeoutMs ?? 10_000);
-			await this.supervisor.request({ type: "abort" });
-			if (!(await settled)) this.log("the running answer did not stop in time; switching anyway");
+			if (!(await this.abortAndWait())) this.log("the running answer did not stop in time; switching anyway");
 			await switchTo();
 		} finally {
 			this.stopRequested = false;
 		}
+	}
+
+	private async stopAnswer(): Promise<void> {
+		const starting = this.startingPrompt;
+		if (starting && (!this.supervisor.busy || starting.cancellation)) {
+			await this.cancelStartingPrompt(starting);
+			return;
+		}
+		if (this.supervisor.busy) this.stopRequested = true;
+		else if (this.failedAnswer) this.mascotaResultado = "cancelado";
+		this.dropRetry();
+		await this.supervisor.request({ type: "abort" });
+	}
+
+	private async startPrompt(prompt: AgentRecord, retry = false): Promise<void> {
+		const file = this.supervisor.sessionFile;
+		const history = file
+			? { file, offset: this.engine(() => statSync(file, { throwIfNoEntry: false })?.size ?? 0) }
+			: undefined;
+		const controller = new AbortController();
+		const starting: PromptAttempt = {
+			accepted: this.supervisor.request(prompt, controller.signal),
+			awaitingAcceptance: true,
+			controller,
+			retry,
+			discarded: [],
+			turn: "opening",
+			...(history ? { history } : {}),
+		};
+		this.startingPrompt = starting;
+		this.promptRun = starting;
+		this.refreshState();
+		try {
+			const response = await starting.accepted;
+			if (
+				(response.data as { disposition?: string } | undefined)?.disposition === "handled" &&
+				this.promptRun === starting
+			) {
+				this.promptRun = undefined;
+			}
+		} catch (error) {
+			if (this.promptRun === starting) this.promptRun = undefined;
+			if (!controller.signal.aborted) throw error;
+		} finally {
+			starting.awaitingAcceptance = false;
+			if (!starting.cancellation && this.startingPrompt === starting) {
+				this.startingPrompt = undefined;
+				this.refreshState();
+			}
+		}
+	}
+
+	private cancelStartingPrompt(starting: PromptAttempt): Promise<boolean> {
+		if (starting.cancellation) return starting.cancellation;
+		this.cancelledPrompt = starting;
+		this.stopRequested = true;
+		this.dropRetry();
+		starting.cancellation = starting.accepted
+			.then(
+				() =>
+					!starting.controller.signal.aborted && this.cancelledPrompt === starting && this.supervisor.busy
+						? this.abortAndWait()
+						: true,
+				() => true,
+			)
+			.finally(() => {
+				// A directly handled or rejected prompt has no agent_settled event.
+				if (this.cancelledPrompt === starting && !this.supervisor.busy) {
+					this.cancelledPrompt = undefined;
+					this.stopRequested = false;
+					if (this.failedAnswer) this.closeFailedAnswer({ stopped: true });
+				}
+				if (this.startingPrompt === starting) this.startingPrompt = undefined;
+				this.refreshState();
+			});
+		return starting.cancellation;
+	}
+
+	private savePromptOmissions(): void {
+		const prompt = this.promptRun;
+		if (!prompt?.history || prompt.discarded.length === 0) return;
+		const { file, offset } = prompt.history;
+		try {
+			const ids = this.engine(() => discardedEntryIds(file, offset, prompt.discarded));
+			this.historyOmissions.add(file, ids);
+		} catch (error) {
+			this.log(`could not save stopped history: ${(error as Error).message}`);
+		}
+	}
+
+	private discardingTurn(): boolean {
+		const prompt = this.promptRun;
+		return !!prompt && prompt === this.cancelledPrompt && prompt.turn !== "queued";
+	}
+
+	private closeCancelledTurn(): void {
+		this.stopRequested = false;
+		this.assistantId = undefined;
+		this.mascotaResultado ??= "cancelado";
+		this.closeFailedAnswer({ stopped: true });
+	}
+
+	private abortAndWait(): Promise<boolean> {
+		const settled = this.nextSettle(this.options.stopTimeoutMs ?? 10_000);
+		// Settlement and the timeout are independent of when the command is acknowledged.
+		return Promise.race([settled, this.supervisor.request({ type: "abort" }).then(() => settled)]);
 	}
 
 	/** Resolves true when the run settles or the agent goes away, false after `timeoutMs`. */
@@ -1197,7 +1441,9 @@ export class DotBridge {
 	 */
 	private dropRetry(): void {
 		this.lastPrompt = undefined;
-		if (!this.supervisor.busy && this.failedAnswer) this.closeFailedAnswer({ stopped: true });
+		if (!this.supervisor.busy && !this.cancelledPrompt && this.failedAnswer) {
+			this.closeFailedAnswer({ stopped: true });
+		}
 	}
 
 	/** Ends the failed answer: what it wrote stays, with the error or as stopped. */
@@ -1250,18 +1496,20 @@ export class DotBridge {
 			});
 			const outcome = await this.liveSwitch.switchTo({ model: `${next.provider}/${next.id}` });
 			if (outcome === "failed") {
+				if (this.lastPrompt !== prompt) return;
 				this.failedModels.add(`${next.provider}/${next.id}`);
 				return this.retryWithNextModel();
 			}
 			this.afterModelSwitch();
 			if (this.lastPrompt !== prompt) return;
-			this.hideNextUserMessage = true;
-			await this.supervisor.request({
-				type: "prompt",
-				...(this.ranTools ? { message: CONTINUE_PROMPT } : prompt),
-			});
+			await this.startPrompt(
+				{
+					type: "prompt",
+					...(this.ranTools ? { message: CONTINUE_PROMPT } : prompt),
+				},
+				true,
+			);
 		} catch (error) {
-			this.hideNextUserMessage = false;
 			this.log(`could not retry with another model: ${(error as Error).message}`);
 			if (this.lastPrompt === prompt) failAll();
 		}
@@ -1356,10 +1604,13 @@ export class DotBridge {
 
 	/** After a run settles, replace an oversized session; every window gets the same chat, now marked earlier. */
 	private rotateWhenIdle(): void {
+		if (this.conversationChange?.pending) return;
 		void this.changeConversation(async () => {
-			if (!(await this.rotator.maybeRotate())) return;
-			this.broadcast({ type: "history", ...this.conversationRef(), ...(await this.currentHistory()) });
-		});
+			if (await this.rotator.maybeRotate()) {
+				this.broadcast({ type: "history", ...this.conversationRef(), ...(await this.currentHistory()) });
+			}
+			return true;
+		}).catch((error: Error) => this.log(`could not refresh the rotated conversation: ${error.message}`));
 	}
 
 	/**
@@ -1372,9 +1623,17 @@ export class DotBridge {
 			// The engine writes a message to its session file right after announcing it;
 			// one round trip makes sure everything announced so far is on disk.
 			await this.supervisor.request({ type: "get_state" });
-			const page = this.engine(() => pageHistory(this.chain(), this.pageSize()));
+			const page = this.historyPage();
 			if (this.nextMessage === seen || attempt >= 2) return page;
 		}
+	}
+
+	private historyPage(before?: string): HistoryPage {
+		// Reconnecting windows can read messages already on disk before agent_settled arrives.
+		this.savePromptOmissions();
+		return this.engine(() =>
+			pageHistory(this.chain(), this.pageSize(), before, this.historyOmissions.entries),
+		);
 	}
 
 	/** The open chat's session files, oldest first. */
@@ -1411,6 +1670,9 @@ export class DotBridge {
 				if (event.state !== "ready") {
 					this.mascotaResultado = undefined;
 					this.stopRequested = false;
+					this.savePromptOmissions();
+					this.promptRun = undefined;
+					this.cancelledPrompt = undefined;
 					this.clearRun();
 					this.clearQueue();
 				} else {
@@ -1445,6 +1707,10 @@ export class DotBridge {
 				this.options.connectors?.enforce();
 				this.runningTools.clear();
 				this.assistantId = undefined;
+				this.savePromptOmissions();
+				if (this.discardingTurn()) this.closeCancelledTurn();
+				this.promptRun = undefined;
+				this.cancelledPrompt = undefined;
 				// Anything still queued will not be taken by this run.
 				const leftQueued = this.queued();
 				this.clearQueue();
@@ -1495,13 +1761,22 @@ export class DotBridge {
 
 	private onMessageStart(event: AgentRecord): void {
 		const message = event.message as { role?: string } | undefined;
-		if (message?.role === "user" || message?.role === "assistant") this.mascotaResultado = undefined;
-		if (message?.role === "user" && this.hideNextUserMessage) {
-			this.hideNextUserMessage = false;
-		} else if (message?.role === "user") {
+		if (message?.role === "user") {
+			const prompt = this.promptRun;
+			if (prompt?.turn === "opening") {
+				prompt.turn = "answering";
+				// Pi may expand a template or transform the text through an input hook.
+				if (prompt.retry) return;
+			} else if (prompt?.turn === "answering") {
+				// The engine is taking a queued message in the same run.
+				prompt.turn = "queued";
+				if (prompt === this.cancelledPrompt) this.closeCancelledTurn();
+			}
+			this.mascotaResultado = undefined;
+			const rawText = textOf(message);
 			// A queued message was taken instead of a retry: the failed answer ends before it.
 			if (this.failedAnswer) this.closeFailedAnswer({ error: ANSWER_FAILED });
-			const { text, attachments } = splitAttachments(textOf(message));
+			const { text, attachments } = splitAttachments(rawText);
 			this.broadcast({
 				type: "user_message",
 				messageId: `u${++this.nextMessage}`,
@@ -1509,7 +1784,8 @@ export class DotBridge {
 				...(attachments.length > 0 ? { attachments } : {}),
 			});
 		}
-		if (message?.role === "assistant") {
+		if (message?.role === "assistant" && !this.discardingTurn()) {
+			this.mascotaResultado = undefined;
 			// An answer asked again takes the place of the failed one.
 			this.replacePartial = !!this.failedAnswer?.text;
 			this.assistantId = this.failedAnswer?.messageId ?? `m${++this.nextMessage}`;
@@ -1517,6 +1793,7 @@ export class DotBridge {
 	}
 
 	private onMessageUpdate(event: AgentRecord): void {
+		if (this.discardingTurn()) return;
 		const update = event.assistantMessageEvent as { type?: string; delta?: unknown } | undefined;
 		if (update?.type !== "text_delta" || typeof update.delta !== "string") return;
 		this.assistantId ??= `m${++this.nextMessage}`;
@@ -1534,6 +1811,15 @@ export class DotBridge {
 		const message = event.message as
 			| { role?: string; stopReason?: string; errorMessage?: string }
 			| undefined;
+		const prompt = this.promptRun;
+		if (message?.role === "user" && prompt?.retry && prompt.turn === "answering") {
+			prompt.discarded.push(JSON.stringify(message));
+			return;
+		}
+		if (prompt && message?.role === "assistant" && this.discardingTurn()) {
+			prompt.discarded.push(JSON.stringify(message));
+			return;
+		}
 		if (message?.role !== "assistant") return;
 		const messageId = this.assistantId ?? `m${++this.nextMessage}`;
 		const text = presentText(textOf(message));
@@ -1570,6 +1856,7 @@ export class DotBridge {
 	}
 
 	private onTool(event: AgentRecord): void {
+		if (this.discardingTurn()) return;
 		const id = String(event.toolCallId ?? "");
 		const started = event.type === "tool_execution_start";
 		if (started) this.ranTools = true;
@@ -1662,7 +1949,9 @@ export class DotBridge {
 		}
 		if (this.asks.size > 0) return "needs_you";
 		// Between the failed run and the next model's: still answering, so Stop stays on screen.
-		if (!this.supervisor.busy) return this.failedAnswer && this.lastPrompt ? "thinking" : "idle";
+		if (!this.supervisor.busy) {
+			return this.startingPrompt || (this.failedAnswer && this.lastPrompt) ? "thinking" : "idle";
+		}
 		return this.runningTools.size > 0 ? "working" : "thinking";
 	}
 
