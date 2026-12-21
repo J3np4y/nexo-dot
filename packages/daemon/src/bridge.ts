@@ -131,6 +131,12 @@ type PendingAsk = {
 	options?: string[];
 	timer?: NodeJS.Timeout;
 };
+type ConversationChange = {
+	result: Promise<boolean>;
+	pending: boolean;
+	waitingSends?: Promise<unknown>;
+};
+
 type PromptAttempt = {
 	accepted: Promise<RpcResponse>;
 	awaitingAcceptance: boolean;
@@ -204,8 +210,8 @@ export class DotBridge {
 	private promptRun: PromptAttempt | undefined;
 	/** A stop requested before acceptance also covers a reply that finishes before abort arrives. */
 	private cancelledPrompt: PromptAttempt | undefined;
-	/** The conversation switch in progress; messages sent meanwhile wait for it. */
-	private switching: Promise<void> | undefined;
+	/** Keep the last result so a send preparing its prompt can detect a change that already finished. */
+	private conversationChange: ConversationChange | undefined;
 	private readonly historyOmissions: HistoryOmissions;
 	/** Messages waiting for the agent, as shown to the user. */
 	private queue: MessageQueue = { steering: [], followUp: [] };
@@ -443,68 +449,9 @@ export class DotBridge {
 		switch (message.type) {
 			case "hello":
 				return;
-			case "send": {
-				if (isBlockedInput(message.text)) {
-					this.deliver(client, {
-						type: "error",
-						code: "unsupported",
-						message: "I can't run that command here.",
-					});
-					return;
-				}
-				if (message.requestId && this.alreadySeen(message.requestId)) return;
-				const files = message.attachments ? this.attachedFiles(client, message.attachments) : [];
-				if (!files) return;
-				// Slash commands are typed alone; a message with files always goes to the assistant.
-				if (files.length === 0 && (await this.openScreen(client, message.text))) return;
-				while (this.switching) await this.switching;
-				if (!this.supervisor.busy && !this.startingPrompt) {
-					this.dropRetry();
-					await this.leaveSetAsideModel();
-				}
-				for (;;) {
-					while (this.switching) await this.switching;
-					const starting = this.startingPrompt;
-					if (!starting || (this.supervisor.busy && !starting.cancellation)) break;
-					if (starting.retry || starting.cancellation) {
-						if (!(await this.cancelStartingPrompt(starting)))
-							throw new Error("The previous answer is still stopping");
-					} else {
-						await starting.accepted.catch(() => {});
-					}
-				}
-				if (this.cancelledPrompt) throw new Error("The previous answer is still stopping");
-				if (!this.supervisor.busy) this.dropRetry();
-				this.interrupted = false;
-				const busy = this.supervisor.busy;
-				const prompt =
-					files.length > 0
-						? composePrompt(message.text, files, {
-								images: this.supervisor.modelImages,
-								// The stored file may have been swapped for a link since: read it as the engine.
-								read: (path) => this.engine(() => readFileSync(path)),
-							})
-						: { message: message.text };
-				if (!busy) {
-					this.lastPrompt = prompt;
-					this.failedModels.clear();
-					this.ranTools = false;
-				}
-				this.sending += 1;
-				try {
-					if (busy) await this.supervisor.request({ type: "prompt", ...prompt, streamingBehavior: "steer" });
-					else await this.startPrompt({ type: "prompt", ...prompt });
-					if (message.attachments) this.options.uploads?.consume(message.attachments);
-				} finally {
-					this.sending -= 1;
-					// The run may have settled before the answer to this prompt was handled.
-					if (this.sending === 0 && this.rotationDeferred) {
-						this.rotationDeferred = false;
-						if (!this.supervisor.busy) this.rotateWhenIdle();
-					}
-				}
+			case "send":
+				await this.sendMessage(client, message);
 				return;
-			}
 			case "steer":
 				await this.supervisor.request({ type: "steer", message: message.text });
 				return;
@@ -547,8 +494,9 @@ export class DotBridge {
 			case "new_conversation":
 				if (!this.conversationsOn(client)) return;
 				await this.changeConversation(async () => {
-					await this.switchAfterStop(() => this.supervisor.request({ type: "new_session" }));
+					await this.switchAfterStop({ type: "new_session" });
 					this.afterConversationChange();
+					return true;
 				});
 				return;
 			case "list_conversations":
@@ -556,20 +504,23 @@ export class DotBridge {
 				return;
 			case "open_conversation": {
 				if (!this.conversationsOn(client)) return;
-				const path = this.engine(() => resolveConversation(this.sessionDir, message.conversationId));
-				if (!path) {
-					this.deliver(client, {
-						type: "error",
-						code: "conversation_not_found",
-						message: "That conversation does not exist.",
-					});
-					return;
-				}
 				await this.changeConversation(async () => {
-					await this.switchAfterStop(() =>
-						this.supervisor.request({ type: "switch_session", sessionPath: path }),
-					);
-					this.afterConversationChange(await this.currentHistory());
+					const path = this.engine(() => resolveConversation(this.sessionDir, message.conversationId));
+					if (!path) {
+						this.deliver(client, {
+							type: "error",
+							code: "conversation_not_found",
+							message: "That conversation does not exist.",
+						});
+						return false;
+					}
+					await this.switchAfterStop({ type: "switch_session", sessionPath: path });
+					const history = await this.currentHistory();
+					if (!this.engine(() => resolveConversation(this.sessionDir, message.conversationId))) {
+						throw new Error("The requested conversation disappeared during the switch");
+					}
+					this.afterConversationChange(history);
+					return true;
 				});
 				return;
 			}
@@ -587,8 +538,9 @@ export class DotBridge {
 				// The open conversation is left first, so the engine never writes to a moved file.
 				if (this.supervisor.sessionFile && resolve(this.supervisor.sessionFile) === resolve(path)) {
 					await this.changeConversation(async () => {
-						await this.switchAfterStop(() => this.supervisor.request({ type: "new_session" }));
+						await this.switchAfterStop({ type: "new_session" });
 						this.afterConversationChange();
+						return true;
 					});
 				}
 				this.engine(() => archiveConversation(this.sessionDir, path));
@@ -761,6 +713,113 @@ export class DotBridge {
 		}
 	}
 
+	private async sendMessage(
+		client: BridgeClient,
+		message: Extract<ClientMessage, { type: "send" }>,
+	): Promise<void> {
+		if (isBlockedInput(message.text)) {
+			this.deliver(client, { type: "error", code: "unsupported", message: "I can't run that command here." });
+			return;
+		}
+		if (message.requestId && this.alreadySeen(message.requestId)) return;
+		const files = message.attachments ? this.attachedFiles(client, message.attachments) : [];
+		if (!files) return;
+
+		let releaseSend!: () => void;
+		const submitted = new Promise<void>((resolve) => {
+			releaseSend = resolve;
+		});
+		const reserveSend = (change: ConversationChange) => {
+			change.waitingSends = Promise.all([change.waitingSends, submitted]);
+			return change;
+		};
+		const originalChange = this.conversationChange;
+		let destination = originalChange?.pending ? reserveSend(originalChange) : undefined;
+		try {
+			// Slash commands are typed alone; a message with files always goes to the assistant.
+			if (files.length === 0 && (await this.openScreen(client, message.text))) return;
+			let preparedModel = false;
+			let confirmed = false;
+			let target: string | undefined;
+			for (;;) {
+				const change = this.conversationChange;
+				if (!destination && change && change !== originalChange) destination = reserveSend(change);
+				if (destination && !confirmed) {
+					if (!(await destination.result)) {
+						this.reportUnsentMessage(client);
+						return;
+					}
+					confirmed = true;
+					target = this.supervisor.sessionFile;
+				}
+				if (!preparedModel) {
+					preparedModel = true;
+					if (!this.supervisor.busy && !this.startingPrompt) {
+						this.dropRetry();
+						await this.leaveSetAsideModel();
+						continue;
+					}
+				}
+				const starting = this.startingPrompt;
+				if (!starting || (this.supervisor.busy && !starting.cancellation)) break;
+				if (starting.retry || starting.cancellation) {
+					if (!(await this.cancelStartingPrompt(starting)))
+						throw new Error("The previous answer is still stopping");
+				} else {
+					await starting.accepted.catch(() => {});
+				}
+			}
+			if (destination && target !== this.supervisor.sessionFile) {
+				this.reportUnsentMessage(client);
+				return;
+			}
+			if (this.cancelledPrompt) throw new Error("The previous answer is still stopping");
+			if (!this.supervisor.busy) this.dropRetry();
+			this.interrupted = false;
+			const busy = this.supervisor.busy;
+			const prompt =
+				files.length > 0
+					? composePrompt(message.text, files, {
+							images: this.supervisor.modelImages,
+							// The stored file may have been swapped for a link since: read it as the engine.
+							read: (path) => this.engine(() => readFileSync(path)),
+						})
+					: { message: message.text };
+			if (!busy) {
+				this.lastPrompt = prompt;
+				this.failedModels.clear();
+				this.ranTools = false;
+			}
+			this.sending += 1;
+			try {
+				const accepted = busy
+					? this.supervisor.request({ type: "prompt", ...prompt, streamingBehavior: "steer" })
+					: this.startPrompt({ type: "prompt", ...prompt });
+				// A later switch can stop this answer as usual once the prompt is on its way.
+				releaseSend();
+				await accepted;
+				if (message.attachments) this.options.uploads?.consume(message.attachments);
+			} finally {
+				this.sending -= 1;
+				// The run may have settled before the answer to this prompt was handled.
+				if (this.sending === 0 && this.rotationDeferred) {
+					this.rotationDeferred = false;
+					if (!this.supervisor.busy) this.rotateWhenIdle();
+				}
+			}
+		} finally {
+			releaseSend();
+		}
+	}
+
+	private reportUnsentMessage(client: BridgeClient): void {
+		this.deliver(client, {
+			type: "error",
+			code: "command_failed",
+			message: "The conversation change failed. Your message was not sent.",
+		});
+	}
+
 	/** `/login`, `/profiles`, and `/connectors` open their screen instead of reaching the assistant. */
 	private async openScreen(client: BridgeClient, text: string): Promise<boolean> {
 		if (/^\s*\/login\s*$/i.test(text)) {
@@ -804,15 +863,21 @@ export class DotBridge {
 		return false;
 	}
 
-	/** Runs a conversation switch; a message sent meanwhile goes to the new conversation, after its history. */
-	private changeConversation(change: () => Promise<void>): Promise<void> {
-		const run = Promise.resolve(this.switching).then(change);
-		const switching = run
-			.catch(() => {})
-			.finally(() => {
-				if (this.switching === switching) this.switching = undefined;
-			});
-		this.switching = switching;
+	/** Changes run in order; a waiting send needs the result of the change as well as its completion. */
+	private changeConversation(change: () => Promise<boolean>): Promise<boolean> {
+		const previous = this.conversationChange;
+		const run = Promise.resolve(previous?.result)
+			.then(() => previous?.waitingSends)
+			.then(change);
+		const attempt: ConversationChange = {
+			pending: true,
+			result: run
+				.catch(() => false)
+				.finally(() => {
+					attempt.pending = false;
+				}),
+		};
+		this.conversationChange = attempt;
 		return run;
 	}
 
@@ -821,7 +886,22 @@ export class DotBridge {
 	 * would land in the new conversation. Stop it first and wait (bounded) for
 	 * the run to settle, then switch; that stop is intentional, not an error.
 	 */
-	private async switchAfterStop(switchTo: () => Promise<unknown>): Promise<void> {
+	private async switchAfterStop(
+		command: { type: "new_session" } | { type: "switch_session"; sessionPath: string },
+	): Promise<void> {
+		const switchTo = async () => {
+			const previous = this.supervisor.sessionFile;
+			await this.supervisor.request(command);
+			const current = this.supervisor.sessionFile;
+			if (
+				!current ||
+				(command.type === "switch_session"
+					? resolve(current) !== resolve(command.sessionPath)
+					: current === previous)
+			) {
+				throw new Error("The agent did not open the requested conversation");
+			}
+		};
 		const starting = this.startingPrompt;
 		if (starting && (!this.supervisor.busy || starting.cancellation)) {
 			let timer: NodeJS.Timeout | undefined;
@@ -839,7 +919,13 @@ export class DotBridge {
 					starting.controller.abort();
 					if (this.startingPrompt === starting) this.startingPrompt = undefined;
 					if (this.cancelledPrompt === starting) this.closeCancelledTurn();
-					await this.supervisor.restart();
+					try {
+						await this.supervisor.restart();
+					} catch (error) {
+						if (this.supervisor.state !== "restarting") throw error;
+						// No session command has been sent yet. Let the supervisor finish its respawn.
+						await this.supervisor.waitForReady();
+					}
 				}
 			}
 			await switchTo();
@@ -1518,11 +1604,13 @@ export class DotBridge {
 
 	/** After a run settles, replace an oversized session; every window gets the same chat, now marked earlier. */
 	private rotateWhenIdle(): void {
-		if (this.switching) return;
+		if (this.conversationChange?.pending) return;
 		void this.changeConversation(async () => {
-			if (!(await this.rotator.maybeRotate())) return;
-			this.broadcast({ type: "history", ...this.conversationRef(), ...(await this.currentHistory()) });
-		});
+			if (await this.rotator.maybeRotate()) {
+				this.broadcast({ type: "history", ...this.conversationRef(), ...(await this.currentHistory()) });
+			}
+			return true;
+		}).catch((error: Error) => this.log(`could not refresh the rotated conversation: ${error.message}`));
 	}
 
 	/**

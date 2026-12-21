@@ -10,6 +10,8 @@ La segunda revisión añade cuatro requisitos. Un reintento con plantilla muestr
 
 La tercera revisión aplica ese mismo plazo mientras el motor aún está aceptando el envío. El mensaje descartado y su respuesta quedan fuera del chat nuevo, tanto en vivo como al consultar su historial.
 
+Si el cambio se cancela o el chat de destino desaparece, Dot avisa de que el mensaje quedó sin enviar. Si falla el primer arranque después de Stop y el motor se recupera, Dot completa el cambio y envía el mensaje pendiente una sola vez. Un cambio pedido después de ese envío puede avanzar en cuanto Dot entrega el mensaje al motor en el chat confirmado.
+
 Encargo en `D:/NexoWorld/codex-dot-stop.md`. Rama `fix/stop-resend-races` desde `main` en `7c57eb2`.
 
 ## Tasks
@@ -22,6 +24,8 @@ Encargo en `D:/NexoWorld/codex-dot-stop.md`. Rama `fix/stop-resend-races` desde 
 - [x] Comprobar la persistencia del historial, la respuesta parcial anterior y una respuesta legítima a la misma pregunta.
 - [x] Reproducir y corregir los cuatro hallazgos de la segunda revisión en la misma rama.
 - [x] Reproducir y corregir la espera sin límite antes de que el motor acepte el envío.
+- [x] Corregir el envío al chat anterior cuando falla o se cancela el cambio de conversación.
+- [x] Conservar el envío pendiente durante la recuperación del motor y comprobar el orden de los cambios de chat.
 
 ## Log
 
@@ -40,7 +44,10 @@ Encargo en `D:/NexoWorld/codex-dot-stop.md`. Rama `fix/stop-resend-races` desde 
 - L13 · Sobre `e9aeafb`, con `stopTimeoutMs` en 40 ms, el cambio siguió bloqueado a los 500 ms mientras se retenía la aceptación (`dot-stop-third-review-red.log`, local). Con el arreglo el plazo empieza antes de la aceptación. Si vence mientras sigue pendiente, Dot descarta el envío y reemplaza el proceso del motor antes de cambiar de conversación. La prueba libera el envío retrasado y comprueba que en vivo y en el historial solo aparecen el mensaje y la respuesta legítimos del chat nuevo.
 - L14 · Fuera del aislamiento pasaron 51 pruebas dirigidas y se omitió una (`dot-stop-third-review-focused.log`, local). Pasaron TypeScript, Biome en los tres archivos modificados, el formato de 255 archivos con las exclusiones de Git y `git diff --check`.
 - L15 · La suite completa de Windows, fuera del aislamiento con dos trabajadores, pasó con 1.205 pruebas aprobadas y 60 omitidas (`dot-stop-third-review-full.log`, local).
+- L16 · Sobre `4de7da1` fallaron los tres casos nuevos de borrado, cancelación y primer arranque fallido. Pasaron 20 pruebas, incluidas las seis combinaciones de crear o abrir un chat y enviar de inmediato, durante el arranque o mientras se espera la confirmación.
+- L17 · Dot comprueba que el motor abrió el chat solicitado antes de enviar. Si la recuperación tarda demasiado, termina la espera y avisa. Las pruebas comprueban los historiales de ambos chats, el uso del mismo identificador sin duplicados y dos cambios de conversación solicitados mientras hay un envío pendiente. Pasaron 93 pruebas dirigidas y se omitió una.
+- L18 · Pasaron TypeScript, Biome en los cuatro archivos de código y pruebas modificados y `git diff --check`. La suite completa de Windows, fuera del aislamiento con dos trabajadores, pasó con 1.217 pruebas aprobadas y 60 omitidas.
 
 ## Next
 
-Revisar las correcciones en el [PR #21](https://github.com/J3np4y/nexo-dot/pull/21). La fusión reinstala Dot. El estado de publicación se registra en el punto 6 de la sección 7 de `NEXOWORLD-COORDINACION.md`.
+Revisar las correcciones en el [PR #21](https://github.com/J3np4y/nexo-dot/pull/21). El PR sigue abierto. La fusión reinstala Dot. El estado de publicación se registra en el punto 6 de la sección 7 de `NEXOWORLD-COORDINACION.md`.

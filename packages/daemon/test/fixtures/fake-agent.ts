@@ -35,6 +35,9 @@
 //   FAKE_AGENT_DROP_QUEUE settle without taking or reporting queued messages
 //   FAKE_AGENT_IGNORE_ABORT  answer abort but keep running (a session switch still ends the run)
 //   FAKE_AGENT_START_DELAY_MS  answer the first get_state only after this delay
+//   FAKE_AGENT_EXIT_ON_START  exit on the first get_state
+//   FAKE_AGENT_HOLD_PROMPT  defer a matching prompt until stdin closes
+//   FAKE_AGENT_CANCEL_SWITCH  cancel a switch to the specified session file
 //   FAKE_AGENT_DROP_CUSTOM  load session files without their custom messages (a format drift)
 //   FAKE_AGENT_PROMPTS_FILE  append every prompt command (message, images, streamingBehavior) as JSONL
 //   FAKE_AGENT_MARKER_FILE  write whether the `--home` folder held gentle-shell's `.gentle-shell-home` at launch
@@ -152,6 +155,7 @@ let hanging: ((stopReason: "aborted" | "error") => void) | undefined;
 /** Resolves when the current run has ended. */
 let runEnded: Promise<void> = Promise.resolve();
 let started = false;
+let heldPrompt: Rec | undefined;
 const queue = { steering: [] as string[], followUp: [] as string[] };
 /** Records collected for one stdout write while a "burst" prompt runs. */
 let batch: string[] | undefined;
@@ -475,6 +479,7 @@ function handle(rec: Rec) {
 	const { id, type } = rec;
 	switch (type) {
 		case "get_state": {
+			if (!started && process.env.FAKE_AGENT_EXIT_ON_START) process.exit(1);
 			const delay = Number(process.env.FAKE_AGENT_START_DELAY_MS ?? 0);
 			if (!started && delay > 0) {
 				started = true;
@@ -506,6 +511,10 @@ function handle(rec: Rec) {
 		case "get_commands":
 			return respond(id, "get_commands", { commands: [{ name: "gentle:status" }, { name: "history" }] });
 		case "prompt": {
+			if (process.env.FAKE_AGENT_HOLD_PROMPT && process.env.FAKE_AGENT_HOLD_PROMPT === rec.message) {
+				heldPrompt = rec;
+				return;
+			}
 			if (process.env.FAKE_AGENT_PROMPTS_FILE) {
 				const { id: _id, ...command } = rec;
 				appendFileSync(process.env.FAKE_AGENT_PROMPTS_FILE, `${JSON.stringify(command)}\n`);
@@ -592,6 +601,9 @@ async function switchSession(rec: Rec): Promise<void> {
 		newSession(rec.parentSession);
 		return respond(rec.id, type, { cancelled: false });
 	}
+	const cancelledSession = process.env.FAKE_AGENT_CANCEL_SWITCH;
+	if (cancelledSession && cancelledSession === rec.sessionPath)
+		return respond(rec.id, type, { cancelled: true });
 	if (!loadSession(String(rec.sessionPath))) return respond(rec.id, type, undefined, "Session not found");
 	return respond(rec.id, type, { cancelled: false });
 }
@@ -627,4 +639,9 @@ process.stdin.on("data", (chunk: string) => {
 		newline = buffer.indexOf("\n");
 	}
 });
-process.stdin.on("end", () => process.exit(0));
+process.stdin.on("end", () => {
+	if (!heldPrompt) process.exit(0);
+	delete process.env.FAKE_AGENT_HOLD_PROMPT;
+	handle(heldPrompt);
+	process.stdout.write("", () => process.exit(0));
+});
