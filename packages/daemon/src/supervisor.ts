@@ -170,10 +170,12 @@ export class AgentSupervisor {
 	}
 
 	/** Sends a command and resolves with its successful response. */
-	async request(command: AgentRecord): Promise<RpcResponse> {
+	async request(command: AgentRecord, signal?: AbortSignal): Promise<RpcResponse> {
+		signal?.throwIfAborted();
 		if (this.state !== "ready") throw new Error("Agent is not ready");
 		const settledBefore = this.settledRuns;
 		const response = await this.rawRequest(command, this.options.requestTimeoutMs ?? 300_000);
+		signal?.throwIfAborted();
 		// The run may already have settled before this response was handled.
 		if (
 			command.type === "prompt" &&

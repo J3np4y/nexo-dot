@@ -41,18 +41,56 @@ async function holdPrompt(n: number, env: NodeJS.ProcessEnv = {}, stopTimeoutMs?
 	const prompt = gate();
 	const accept = gate();
 	let count = 0;
-	supervisor.request = async (command) => {
-		if (command.type !== "prompt") return request(command);
+	supervisor.request = async (command, signal) => {
+		if (command.type !== "prompt") return request(command, signal);
 		if (++count === n) {
 			prompt.release();
 			await accept.reached;
 		}
-		return request(expanded ? { ...command, message: expanded } : command);
+		return request(expanded ? { ...command, message: expanded } : command, signal);
 	};
 	return { ...context, prompt: prompt.reached, accept: accept.release };
 }
 
 describe("stopping before a switch", () => {
+	it("switches within the stop budget and leaves a late prompt out of the new conversation", async () => {
+		const { bridge, client, received, prompt, accept } = await holdPrompt(1, {}, 40);
+		const sent = bridge.handle(client, { type: "send", text: "late prompt" });
+		await prompt;
+		const switched = bridge.handle(client, { type: "new_conversation" });
+		try {
+			expect(
+				await Promise.race([
+					switched.then(() => "switched"),
+					new Promise((resolve) => setTimeout(() => resolve("blocked"), 500)),
+				]),
+			).toBe("switched");
+			const history = received.findIndex((p) => p.type === "history");
+			expect(received[history]).toMatchObject({ type: "history", messages: [] });
+
+			accept();
+			await sent;
+			await bridge.handle(client, { type: "send", text: "new prompt" });
+			await waitFor(() => received.some((p) => p.type === "message_done" && p.text === "Echo: new prompt"));
+			const live = received.slice(history + 1);
+			expect(live.filter((p) => p.type === "user_message")).toMatchObject([{ text: "new prompt" }]);
+			const answers = live.filter((p) => p.type === "message_done");
+			expect(answers).toMatchObject([{ text: "Echo: new prompt" }]);
+			expect(new Set(live.filter((p) => p.type === "message_delta").map((p) => p.messageId))).toEqual(
+				new Set(answers.map((p) => p.messageId)),
+			);
+			expect(live.filter((p) => p.type === "error")).toEqual([]);
+			await bridge.handle(client, { type: "get_history" });
+			expect(received.at(-1)).toMatchObject({
+				type: "history",
+				messages: [{ text: "new prompt" }, { text: "Echo: new prompt" }],
+			});
+		} finally {
+			accept();
+			await Promise.all([sent, switched]);
+		}
+	});
+
 	it("switches within the stop budget even if the abort request has no reply", async () => {
 		const { bridge, client, received, supervisor, prompt, accept } = await holdPrompt(
 			1,

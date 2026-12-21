@@ -8,6 +8,8 @@ La revisión del PR #21 añade tres comprobaciones. Un mensaje que espera un cam
 
 La segunda revisión añade cuatro requisitos. Un reintento con plantilla muestra una sola pregunta, con Stop o sin él. Una ventana que reconecta recibe el historial filtrado aunque el intento siga pendiente. El cambio de conversación puede avanzar al vencer el plazo de Stop sin esperar la confirmación de cancelación. Las respuestas a los mensajes de la cola se conservan en vivo y en el historial.
 
+La tercera revisión aplica ese mismo plazo mientras el motor aún está aceptando el envío. El mensaje descartado y su respuesta quedan fuera del chat nuevo, tanto en vivo como al consultar su historial.
+
 Encargo en `D:/NexoWorld/codex-dot-stop.md`. Rama `fix/stop-resend-races` desde `main` en `7c57eb2`.
 
 ## Tasks
@@ -19,6 +21,7 @@ Encargo en `D:/NexoWorld/codex-dot-stop.md`. Rama `fix/stop-resend-races` desde 
 - [x] Reproducir y corregir los tres hallazgos de la revisión del PR #21 en la misma rama.
 - [x] Comprobar la persistencia del historial, la respuesta parcial anterior y una respuesta legítima a la misma pregunta.
 - [x] Reproducir y corregir los cuatro hallazgos de la segunda revisión en la misma rama.
+- [x] Reproducir y corregir la espera sin límite antes de que el motor acepte el envío.
 
 ## Log
 
@@ -34,6 +37,9 @@ Encargo en `D:/NexoWorld/codex-dot-stop.md`. Rama `fix/stop-resend-races` desde 
 - L10 · Dot identifica el primer mensaje del reintento por su posición y conserva la respuesta parcial del intento anterior al pulsar Stop. Aplica al leer el historial las exclusiones de entradas ya escritas. El plazo de Stop permite avanzar con el cambio de chat aunque falte la confirmación de la orden de cancelar. El descarte termina al entrar el siguiente mensaje de la cola, incluso si su texto y respuesta coinciden con los del mensaje detenido.
 - L11 · Pasaron 91 pruebas dirigidas en Windows fuera del aislamiento (`dot-stop-second-review-focused.log`, local). Pasaron TypeScript, Biome en los archivos de código y pruebas modificados y `git diff --check`.
 - L12 · La suite completa de Windows, fuera del aislamiento con dos trabajadores, pasó con 1.204 pruebas aprobadas y 60 omitidas (`dot-stop-second-review-full.log`, local). Biome verificó el formato de 255 archivos al aplicar las exclusiones de Git. La pasada sin esas exclusiones señaló dos JSON generados en `apps/engram-guard/target`.
+- L13 · Sobre `e9aeafb`, con `stopTimeoutMs` en 40 ms, el cambio siguió bloqueado a los 500 ms mientras se retenía la aceptación (`dot-stop-third-review-red.log`, local). Con el arreglo el plazo empieza antes de la aceptación. Si vence mientras sigue pendiente, Dot descarta el envío y reemplaza el proceso del motor antes de cambiar de conversación. La prueba libera el envío retrasado y comprueba que en vivo y en el historial solo aparecen el mensaje y la respuesta legítimos del chat nuevo.
+- L14 · Fuera del aislamiento pasaron 51 pruebas dirigidas y se omitió una (`dot-stop-third-review-focused.log`, local). Pasaron TypeScript, Biome en los tres archivos modificados, el formato de 255 archivos con las exclusiones de Git y `git diff --check`.
+- L15 · La suite completa de Windows, fuera del aislamiento con dos trabajadores, pasó con 1.205 pruebas aprobadas y 60 omitidas (`dot-stop-third-review-full.log`, local).
 
 ## Next
 

@@ -133,6 +133,8 @@ type PendingAsk = {
 };
 type PromptAttempt = {
 	accepted: Promise<RpcResponse>;
+	awaitingAcceptance: boolean;
+	controller: AbortController;
 	retry: boolean;
 	history?: { file: string; offset: number };
 	discarded: string[];
@@ -822,8 +824,23 @@ export class DotBridge {
 	private async switchAfterStop(switchTo: () => Promise<unknown>): Promise<void> {
 		const starting = this.startingPrompt;
 		if (starting && (!this.supervisor.busy || starting.cancellation)) {
-			if (!(await this.cancelStartingPrompt(starting))) {
+			let timer: NodeJS.Timeout | undefined;
+			const deadline = new Promise<false>((resolve) => {
+				timer = setTimeout(() => resolve(false), this.options.stopTimeoutMs ?? 10_000);
+			});
+			const stopped = await Promise.race([this.cancelStartingPrompt(starting), deadline]).finally(() =>
+				clearTimeout(timer),
+			);
+			if (!stopped) {
 				this.log("the running answer did not stop in time; switching anyway");
+				if (starting.awaitingAcceptance) {
+					// An engine still preparing the prompt may also block its own session switch.
+					// Retire that process before opening the next conversation.
+					starting.controller.abort();
+					if (this.startingPrompt === starting) this.startingPrompt = undefined;
+					if (this.cancelledPrompt === starting) this.closeCancelledTurn();
+					await this.supervisor.restart();
+				}
 			}
 			await switchTo();
 			return;
@@ -859,8 +876,11 @@ export class DotBridge {
 		const history = file
 			? { file, offset: this.engine(() => statSync(file, { throwIfNoEntry: false })?.size ?? 0) }
 			: undefined;
+		const controller = new AbortController();
 		const starting: PromptAttempt = {
-			accepted: this.supervisor.request(prompt),
+			accepted: this.supervisor.request(prompt, controller.signal),
+			awaitingAcceptance: true,
+			controller,
 			retry,
 			discarded: [],
 			turn: "opening",
@@ -879,8 +899,9 @@ export class DotBridge {
 			}
 		} catch (error) {
 			if (this.promptRun === starting) this.promptRun = undefined;
-			throw error;
+			if (!controller.signal.aborted) throw error;
 		} finally {
+			starting.awaitingAcceptance = false;
 			if (!starting.cancellation && this.startingPrompt === starting) {
 				this.startingPrompt = undefined;
 				this.refreshState();
@@ -895,7 +916,10 @@ export class DotBridge {
 		this.dropRetry();
 		starting.cancellation = starting.accepted
 			.then(
-				() => (this.cancelledPrompt === starting && this.supervisor.busy ? this.abortAndWait() : true),
+				() =>
+					!starting.controller.signal.aborted && this.cancelledPrompt === starting && this.supervisor.busy
+						? this.abortAndWait()
+						: true,
 				() => true,
 			)
 			.finally(() => {
