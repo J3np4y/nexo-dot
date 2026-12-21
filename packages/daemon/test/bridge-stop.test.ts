@@ -1,7 +1,7 @@
 import type { ServerPayload } from "@nexo-dot/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DotBridge } from "../src/bridge.ts";
-import type { AgentSupervisor } from "../src/supervisor.ts";
+import type { AgentRecord, AgentSupervisor } from "../src/supervisor.ts";
 import { fakeSupervisor, waitFor } from "./helpers.ts";
 
 const supervisors: AgentSupervisor[] = [];
@@ -9,14 +9,14 @@ afterEach(async () => {
 	await Promise.all(supervisors.splice(0).map((s) => s.stop()));
 });
 
-async function setup(env: NodeJS.ProcessEnv) {
+async function setup(env: NodeJS.ProcessEnv, stopTimeoutMs = 300) {
 	const { supervisor, dataDir } = fakeSupervisor({ env: { ...process.env, ...env } });
 	supervisors.push(supervisor);
 	const logs: string[] = [];
 	const bridge = new DotBridge(supervisor, {
 		dataDir,
 		log: (line) => logs.push(line),
-		stopTimeoutMs: 300,
+		stopTimeoutMs,
 		features: { conversations: true },
 	});
 	const received: ServerPayload[] = [];
@@ -26,7 +26,75 @@ async function setup(env: NodeJS.ProcessEnv) {
 	return { bridge, client, received, logs, supervisor, dataDir };
 }
 
+function gate() {
+	let release!: () => void;
+	const reached = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	return { reached, release };
+}
+
+async function holdPrompt(n: number, env: NodeJS.ProcessEnv = {}, stopTimeoutMs?: number, expanded?: string) {
+	const context = await setup(env, stopTimeoutMs);
+	const { supervisor } = context;
+	const request = supervisor.request.bind(supervisor);
+	const prompt = gate();
+	const accept = gate();
+	let count = 0;
+	supervisor.request = async (command) => {
+		if (command.type !== "prompt") return request(command);
+		if (++count === n) {
+			prompt.release();
+			await accept.reached;
+		}
+		return request(expanded ? { ...command, message: expanded } : command);
+	};
+	return { ...context, prompt: prompt.reached, accept: accept.release };
+}
+
 describe("stopping before a switch", () => {
+	it("switches within the stop budget even if the abort request has no reply", async () => {
+		const { bridge, client, received, supervisor, prompt, accept } = await holdPrompt(
+			1,
+			{ FAKE_AGENT_IGNORE_ABORT: "1" },
+			40,
+		);
+		const request = supervisor.request.bind(supervisor);
+		const abort = gate();
+		const ack = gate();
+		const nextSession = gate();
+		supervisor.request = async (command) => {
+			const response = request(command);
+			if (command.type === "abort") {
+				abort.release();
+				await ack.reached;
+			}
+			if (command.type === "new_session") nextSession.release();
+			return response;
+		};
+		const sent = bridge.handle(client, { type: "send", text: "hang" });
+		await prompt;
+		const switched = bridge.handle(client, { type: "new_conversation" });
+		try {
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			accept();
+			await abort.reached;
+			expect(
+				await Promise.race([
+					nextSession.reached.then(() => "switched"),
+					new Promise((resolve) => setTimeout(() => resolve("blocked"), 150)),
+				]),
+			).toBe("switched");
+			await switched;
+			const stopped = received.findIndex((p) => p.type === "message_done" && p.stopped);
+			expect(stopped).toBeGreaterThanOrEqual(0);
+			expect(received.findIndex((p) => p.type === "history")).toBeGreaterThan(stopped);
+		} finally {
+			ack.release();
+			await Promise.all([sent, switched]);
+		}
+	});
+
 	it("still switches after a bounded wait when the agent ignores the stop, and clears the stop mark", async () => {
 		const { bridge, client, received, logs } = await setup({ FAKE_AGENT_IGNORE_ABORT: "1" });
 		await bridge.handle(client, { type: "send", text: "hang" });
@@ -76,6 +144,98 @@ async function delayedPrompt(n: number, text: string) {
 }
 
 describe("while a prompt is being accepted", () => {
+	it.each([false, true])("shows an expanded template once, with Stop: %s", async (stop) => {
+		const expanded = "Expanded template";
+		const { bridge, client, received, prompt, accept } = await holdPrompt(
+			2,
+			{ FAKE_AGENT_CUT_MODELS: "fake-model" },
+			undefined,
+			expanded,
+		);
+		await bridge.handle(client, { type: "send", text: "/template" });
+		await prompt;
+		const stopped = stop ? bridge.handle(client, { type: "abort" }) : undefined;
+		accept();
+		await stopped;
+		await waitFor(() => bridge.agentState === "idle");
+		expect(received.filter((p) => p.type === "user_message")).toMatchObject([{ text: expanded }]);
+		expect(received.filter((p) => p.type === "message_done")).toMatchObject([
+			stop ? { stopped: true, text: "Half an ans" } : { text: `Echo: ${expanded}` },
+		]);
+		await bridge.handle(client, { type: "get_history" });
+		expect(received.at(-1)).toMatchObject({
+			type: "history",
+			messages: stop ? [{ text: expanded }] : [{ text: expanded }, { text: `Echo: ${expanded}` }],
+		});
+	});
+
+	it("filters a stopped retry when a window reconnects before the run settles", async () => {
+		const { bridge, client, supervisor, prompt, accept } = await holdPrompt(
+			2,
+			{ FAKE_AGENT_FAILING_MODELS: "fake-model" },
+			3000,
+		);
+		const records = supervisor as unknown as { handleRecord(record: AgentRecord): void };
+		const handle = records.handleRecord.bind(supervisor);
+		let held: AgentRecord | undefined;
+		await bridge.handle(client, { type: "send", text: "hola" });
+		await prompt;
+		const spy = vi.spyOn(records, "handleRecord").mockImplementation((record) => {
+			if (record.type === "agent_settled") held = record;
+			else handle(record);
+		});
+		const stopped = bridge.handle(client, { type: "abort" });
+		accept();
+		const reconnected: ServerPayload[] = [];
+		const window = { send: (payload: ServerPayload) => reconnected.push(payload) };
+		try {
+			await waitFor(() => held);
+			bridge.attach(window);
+			await bridge.handle(window, { type: "get_history" });
+			expect(reconnected.at(-1)).toMatchObject({ type: "history", messages: [{ text: "hola" }] });
+		} finally {
+			spy.mockRestore();
+			if (held) handle(held);
+			await stopped;
+		}
+		await bridge.handle(window, { type: "get_history" });
+		expect(reconnected.at(-1)).toMatchObject({ type: "history", messages: [{ text: "hola" }] });
+	});
+
+	it("keeps queued exchanges after the stopped turn, even when their text is identical", async () => {
+		const { bridge, client, received, supervisor, prompt, accept } = await holdPrompt(1, {}, 3000);
+		const sent = bridge.handle(client, { type: "send", text: "slow" });
+		await prompt;
+		const stopped = bridge.handle(client, { type: "abort" });
+		accept();
+		await sent;
+		await bridge.handle(client, { type: "steer", text: "slow" });
+		await bridge.handle(client, { type: "steer", text: "next" });
+		await stopped;
+		expect(supervisor.busy).toBe(false);
+		expect(received.filter((p) => p.type === "user_message")).toMatchObject([
+			{ text: "slow" },
+			{ text: "slow" },
+			{ text: "next" },
+		]);
+		expect(received.filter((p) => p.type === "message_done")).toMatchObject([
+			{ text: "", stopped: true },
+			{ text: "Echo: slow" },
+			{ text: "Echo: next" },
+		]);
+		await bridge.handle(client, { type: "get_history" });
+		expect(received.at(-1)).toMatchObject({
+			type: "history",
+			messages: [
+				{ role: "user", text: "slow" },
+				{ role: "user", text: "slow" },
+				{ role: "assistant", text: "Echo: slow" },
+				{ role: "user", text: "next" },
+				{ role: "assistant", text: "Echo: next" },
+			],
+		});
+	});
+
 	it("stops a retry without showing a second answer", async () => {
 		const { bridge, client, received } = await delayedPrompt(2, "hola");
 		await bridge.handle(client, { type: "abort" });

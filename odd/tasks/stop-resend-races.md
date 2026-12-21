@@ -6,6 +6,8 @@
 
 La revisión del PR #21 añade tres comprobaciones. Un mensaje que espera un cambio se envía al chat nuevo. Si el motor resuelve un comando sin iniciar una respuesta, Stop permite enviar el siguiente mensaje. La respuesta descartada sigue fuera del historial al reabrir el chat o reiniciar el motor de Dot.
 
+La segunda revisión añade cuatro requisitos. Un reintento con plantilla muestra una sola pregunta, con Stop o sin él. Una ventana que reconecta recibe el historial filtrado aunque el intento siga pendiente. El cambio de conversación puede avanzar al vencer el plazo de Stop sin esperar la confirmación de cancelación. Las respuestas a los mensajes de la cola se conservan en vivo y en el historial.
+
 Encargo en `D:/NexoWorld/codex-dot-stop.md`. Rama `fix/stop-resend-races` desde `main` en `7c57eb2`.
 
 ## Tasks
@@ -16,6 +18,7 @@ Encargo en `D:/NexoWorld/codex-dot-stop.md`. Rama `fix/stop-resend-races` desde 
 - [x] Ejecutar las pruebas dirigidas, TypeScript y la suite completa.
 - [x] Reproducir y corregir los tres hallazgos de la revisión del PR #21 en la misma rama.
 - [x] Comprobar la persistencia del historial, la respuesta parcial anterior y una respuesta legítima a la misma pregunta.
+- [x] Reproducir y corregir los cuatro hallazgos de la segunda revisión en la misma rama.
 
 ## Log
 
@@ -27,6 +30,10 @@ Encargo en `D:/NexoWorld/codex-dot-stop.md`. Rama `fix/stop-resend-races` desde 
 - L6 · Los cambios de conversación se procesan en orden. Si el motor resuelve un comando directamente, se limpia la cancelación sin esperar el final de una respuesta. Dot guarda los identificadores de las entradas descartadas para excluirlas del historial al volver a abrir el chat.
 - L7 · Fuera del aislamiento pasaron 100 pruebas dirigidas y se omitió una. Pasaron TypeScript, Biome en los archivos modificados y `git diff --check`.
 - L8 · La suite completa de Windows, fuera del aislamiento con dos trabajadores, terminó con 1.199 pruebas aprobadas y 60 omitidas (`dot-stop-review-full.log`, local).
+- L9 · Sobre `dca0a93` fallaron las cinco pruebas nuevas y pasaron las ocho anteriores de `bridge-stop.test.ts`. Las dos variantes de la plantilla cubren el reintento normal y el detenido (`dot-stop-second-review-red.log`, local).
+- L10 · Dot identifica el primer mensaje del reintento por su posición y conserva la respuesta parcial del intento anterior al pulsar Stop. Aplica al leer el historial las exclusiones de entradas ya escritas. El plazo de Stop permite avanzar con el cambio de chat aunque falte la confirmación de la orden de cancelar. El descarte termina al entrar el siguiente mensaje de la cola, incluso si su texto y respuesta coinciden con los del mensaje detenido.
+- L11 · Pasaron 91 pruebas dirigidas en Windows fuera del aislamiento (`dot-stop-second-review-focused.log`, local). Pasaron TypeScript, Biome en los archivos de código y pruebas modificados y `git diff --check`.
+- L12 · La suite completa de Windows, fuera del aislamiento con dos trabajadores, pasó con 1.204 pruebas aprobadas y 60 omitidas (`dot-stop-second-review-full.log`, local). Biome verificó el formato de 255 archivos al aplicar las exclusiones de Git. La pasada sin esas exclusiones señaló dos JSON generados en `apps/engram-guard/target`.
 
 ## Next
 

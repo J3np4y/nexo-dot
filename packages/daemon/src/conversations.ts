@@ -131,11 +131,11 @@ function sessionMessages(file: string, offset = 0): { id?: string; message: unkn
 	return messages;
 }
 
-/** Resolve discarded events against the entries written by that prompt, newest first. */
+/** Resolve discarded events before later queued messages with identical content. */
 export function discardedEntryIds(file: string, offset: number, discarded: readonly string[]): string[] {
 	const unmatched = [...discarded];
 	const ids: string[] = [];
-	for (const { id, message } of sessionMessages(file, offset).reverse()) {
+	for (const { id, message } of sessionMessages(file, offset)) {
 		if (!id) continue;
 		const match = unmatched.lastIndexOf(JSON.stringify(message));
 		if (match < 0) continue;
@@ -167,7 +167,9 @@ export class HistoryOmissions {
 	add(file: string, ids: string[]): void {
 		if (ids.length === 0) return;
 		const path = resolve(file);
-		this.entries.set(path, new Set([...(this.entries.get(path) ?? []), ...ids]));
+		const previous = this.entries.get(path);
+		if (previous && ids.every((id) => previous.has(id))) return;
+		this.entries.set(path, new Set([...(previous ?? []), ...ids]));
 		const data = Object.fromEntries([...this.entries].map(([key, set]) => [key, [...set]]));
 		writePrivateFile(this.path, `${JSON.stringify(data)}\n`);
 	}

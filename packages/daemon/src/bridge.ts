@@ -52,7 +52,7 @@ import {
 	toModelOptions,
 } from "./profiles.ts";
 import { DEFAULT_ROTATION, type RotationLimits, SessionRotator } from "./rotation.ts";
-import type { AgentRecord, AgentSupervisor, SupervisorEvent } from "./supervisor.ts";
+import type { AgentRecord, AgentSupervisor, RpcResponse, SupervisorEvent } from "./supervisor.ts";
 import { ToolModels, withTools } from "./tool-models.ts";
 import { composePrompt, type StoredFile, splitAttachments, type UploadStore } from "./uploads.ts";
 import type { VoiceService } from "./voice.ts";
@@ -131,12 +131,12 @@ type PendingAsk = {
 	options?: string[];
 	timer?: NodeJS.Timeout;
 };
-type StartingPrompt = {
-	accepted: Promise<unknown>;
+type PromptAttempt = {
+	accepted: Promise<RpcResponse>;
 	retry: boolean;
 	history?: { file: string; offset: number };
 	discarded: string[];
-	hideUserEnd?: boolean;
+	turn: "opening" | "answering" | "queued";
 	cancellation?: Promise<boolean>;
 };
 const REMEMBERED_REQUEST_IDS = 500;
@@ -197,11 +197,11 @@ export class DotBridge {
 	private ranTools = false;
 	private readonly modelHealth: ModelHealth;
 	/** An idle prompt sent to the engine, which may not have acknowledged it yet. */
-	private startingPrompt: StartingPrompt | undefined;
-	/** The echoed text of the current retry, which the chat already shows. */
-	private retryEcho: string | undefined;
+	private startingPrompt: PromptAttempt | undefined;
+	/** The opening turn of the run created by an idle prompt, kept through settlement for history. */
+	private promptRun: PromptAttempt | undefined;
 	/** A stop requested before acceptance also covers a reply that finishes before abort arrives. */
-	private cancelledPrompt: StartingPrompt | undefined;
+	private cancelledPrompt: PromptAttempt | undefined;
 	/** The conversation switch in progress; messages sent meanwhile wait for it. */
 	private switching: Promise<void> | undefined;
 	private readonly historyOmissions: HistoryOmissions;
@@ -835,9 +835,7 @@ export class DotBridge {
 		}
 		this.stopRequested = true;
 		try {
-			const settled = this.nextSettle(this.options.stopTimeoutMs ?? 10_000);
-			await this.supervisor.request({ type: "abort" });
-			if (!(await settled)) this.log("the running answer did not stop in time; switching anyway");
+			if (!(await this.abortAndWait())) this.log("the running answer did not stop in time; switching anyway");
 			await switchTo();
 		} finally {
 			this.stopRequested = false;
@@ -857,73 +855,90 @@ export class DotBridge {
 	}
 
 	private async startPrompt(prompt: AgentRecord, retry = false): Promise<void> {
-		if (retry) this.retryEcho = String(prompt.message);
 		const file = this.supervisor.sessionFile;
 		const history = file
 			? { file, offset: this.engine(() => statSync(file, { throwIfNoEntry: false })?.size ?? 0) }
 			: undefined;
-		const starting: StartingPrompt = {
+		const starting: PromptAttempt = {
 			accepted: this.supervisor.request(prompt),
 			retry,
 			discarded: [],
+			turn: "opening",
 			...(history ? { history } : {}),
 		};
 		this.startingPrompt = starting;
+		this.promptRun = starting;
 		this.refreshState();
 		try {
-			await starting.accepted;
+			const response = await starting.accepted;
+			if (
+				(response.data as { disposition?: string } | undefined)?.disposition === "handled" &&
+				this.promptRun === starting
+			) {
+				this.promptRun = undefined;
+			}
 		} catch (error) {
-			if (retry) this.retryEcho = undefined;
+			if (this.promptRun === starting) this.promptRun = undefined;
 			throw error;
 		} finally {
-			if (!starting.cancellation) {
+			if (!starting.cancellation && this.startingPrompt === starting) {
 				this.startingPrompt = undefined;
 				this.refreshState();
 			}
 		}
 	}
 
-	private cancelStartingPrompt(starting: StartingPrompt): Promise<boolean> {
+	private cancelStartingPrompt(starting: PromptAttempt): Promise<boolean> {
 		if (starting.cancellation) return starting.cancellation;
 		this.cancelledPrompt = starting;
 		this.stopRequested = true;
 		this.dropRetry();
 		starting.cancellation = starting.accepted
 			.then(
-				async () => {
-					if (!this.supervisor.busy) return true;
-					const settled = this.nextSettle(this.options.stopTimeoutMs ?? 10_000);
-					await this.supervisor.request({ type: "abort" });
-					return settled;
-				},
+				() => (this.cancelledPrompt === starting && this.supervisor.busy ? this.abortAndWait() : true),
 				() => true,
 			)
 			.finally(() => {
 				// A directly handled or rejected prompt has no agent_settled event.
 				if (this.cancelledPrompt === starting && !this.supervisor.busy) {
-					this.finishStartingStop();
+					this.cancelledPrompt = undefined;
 					this.stopRequested = false;
 					if (this.failedAnswer) this.closeFailedAnswer({ stopped: true });
 				}
-				this.startingPrompt = undefined;
+				if (this.startingPrompt === starting) this.startingPrompt = undefined;
 				this.refreshState();
 			});
 		return starting.cancellation;
 	}
 
-	private finishStartingStop(): void {
-		const cancelled = this.cancelledPrompt;
-		this.cancelledPrompt = undefined;
-		this.retryEcho = undefined;
-		if (!cancelled?.history || cancelled.discarded.length === 0) return;
-		const { file, offset } = cancelled.history;
+	private savePromptOmissions(): void {
+		const prompt = this.promptRun;
+		if (!prompt?.history || prompt.discarded.length === 0) return;
+		const { file, offset } = prompt.history;
 		try {
-			// By agent_settled the engine has appended the messages it announced.
-			const ids = this.engine(() => discardedEntryIds(file, offset, cancelled.discarded));
+			const ids = this.engine(() => discardedEntryIds(file, offset, prompt.discarded));
 			this.historyOmissions.add(file, ids);
 		} catch (error) {
 			this.log(`could not save stopped history: ${(error as Error).message}`);
 		}
+	}
+
+	private discardingTurn(): boolean {
+		const prompt = this.promptRun;
+		return !!prompt && prompt === this.cancelledPrompt && prompt.turn !== "queued";
+	}
+
+	private closeCancelledTurn(): void {
+		this.stopRequested = false;
+		this.assistantId = undefined;
+		this.mascotaResultado ??= "cancelado";
+		this.closeFailedAnswer({ stopped: true });
+	}
+
+	private abortAndWait(): Promise<boolean> {
+		const settled = this.nextSettle(this.options.stopTimeoutMs ?? 10_000);
+		// Settlement and the timeout are independent of when the command is acknowledged.
+		return Promise.race([settled, this.supervisor.request({ type: "abort" }).then(() => settled)]);
 	}
 
 	/** Resolves true when the run settles or the agent goes away, false after `timeoutMs`. */
@@ -1502,6 +1517,8 @@ export class DotBridge {
 	}
 
 	private historyPage(before?: string): HistoryPage {
+		// Reconnecting windows can read messages already on disk before agent_settled arrives.
+		this.savePromptOmissions();
 		return this.engine(() =>
 			pageHistory(this.chain(), this.pageSize(), before, this.historyOmissions.entries),
 		);
@@ -1541,7 +1558,9 @@ export class DotBridge {
 				if (event.state !== "ready") {
 					this.mascotaResultado = undefined;
 					this.stopRequested = false;
-					this.finishStartingStop();
+					this.savePromptOmissions();
+					this.promptRun = undefined;
+					this.cancelledPrompt = undefined;
 					this.clearRun();
 					this.clearQueue();
 				} else {
@@ -1576,17 +1595,16 @@ export class DotBridge {
 				this.options.connectors?.enforce();
 				this.runningTools.clear();
 				this.assistantId = undefined;
-				this.retryEcho = undefined;
+				this.savePromptOmissions();
+				if (this.discardingTurn()) this.closeCancelledTurn();
+				this.promptRun = undefined;
+				this.cancelledPrompt = undefined;
 				// Anything still queued will not be taken by this run.
 				const leftQueued = this.queued();
 				this.clearQueue();
 				// The title of a new conversation comes from its first message.
 				this.broadcast(this.conversationsPayload());
 				if (this.stopRequested) this.mascotaResultado ??= "cancelado";
-				if (this.cancelledPrompt) {
-					this.finishStartingStop();
-					this.closeFailedAnswer({ stopped: true });
-				}
 				if (this.failedAnswer) {
 					if (!this.stopRequested && this.lastPrompt && !leftQueued) {
 						this.stopRequested = false;
@@ -1631,14 +1649,19 @@ export class DotBridge {
 
 	private onMessageStart(event: AgentRecord): void {
 		const message = event.message as { role?: string } | undefined;
-		if (message?.role === "user" || message?.role === "assistant") this.mascotaResultado = undefined;
 		if (message?.role === "user") {
-			const rawText = textOf(message);
-			if (rawText === this.retryEcho) {
-				this.retryEcho = undefined;
-				if (this.cancelledPrompt) this.cancelledPrompt.hideUserEnd = true;
-				return;
+			const prompt = this.promptRun;
+			if (prompt?.turn === "opening") {
+				prompt.turn = "answering";
+				// Pi may expand a template or transform the text through an input hook.
+				if (prompt.retry) return;
+			} else if (prompt?.turn === "answering") {
+				// The engine is taking a queued message in the same run.
+				prompt.turn = "queued";
+				if (prompt === this.cancelledPrompt) this.closeCancelledTurn();
 			}
+			this.mascotaResultado = undefined;
+			const rawText = textOf(message);
 			// A queued message was taken instead of a retry: the failed answer ends before it.
 			if (this.failedAnswer) this.closeFailedAnswer({ error: ANSWER_FAILED });
 			const { text, attachments } = splitAttachments(rawText);
@@ -1649,7 +1672,8 @@ export class DotBridge {
 				...(attachments.length > 0 ? { attachments } : {}),
 			});
 		}
-		if (message?.role === "assistant") {
+		if (message?.role === "assistant" && !this.discardingTurn()) {
+			this.mascotaResultado = undefined;
 			// An answer asked again takes the place of the failed one.
 			this.replacePartial = !!this.failedAnswer?.text;
 			this.assistantId = this.failedAnswer?.messageId ?? `m${++this.nextMessage}`;
@@ -1657,7 +1681,7 @@ export class DotBridge {
 	}
 
 	private onMessageUpdate(event: AgentRecord): void {
-		if (this.cancelledPrompt) return;
+		if (this.discardingTurn()) return;
 		const update = event.assistantMessageEvent as { type?: string; delta?: unknown } | undefined;
 		if (update?.type !== "text_delta" || typeof update.delta !== "string") return;
 		this.assistantId ??= `m${++this.nextMessage}`;
@@ -1675,12 +1699,13 @@ export class DotBridge {
 		const message = event.message as
 			| { role?: string; stopReason?: string; errorMessage?: string }
 			| undefined;
-		const cancelled = this.cancelledPrompt;
-		if (cancelled) {
-			if (message?.role === "assistant" || (message?.role === "user" && cancelled.hideUserEnd)) {
-				cancelled.discarded.push(JSON.stringify(message));
-				if (message.role === "user") cancelled.hideUserEnd = false;
-			}
+		const prompt = this.promptRun;
+		if (message?.role === "user" && prompt?.retry && prompt.turn === "answering") {
+			prompt.discarded.push(JSON.stringify(message));
+			return;
+		}
+		if (prompt && message?.role === "assistant" && this.discardingTurn()) {
+			prompt.discarded.push(JSON.stringify(message));
 			return;
 		}
 		if (message?.role !== "assistant") return;
@@ -1719,7 +1744,7 @@ export class DotBridge {
 	}
 
 	private onTool(event: AgentRecord): void {
-		if (this.cancelledPrompt) return;
+		if (this.discardingTurn()) return;
 		const id = String(event.toolCallId ?? "");
 		const started = event.type === "tool_execution_start";
 		if (started) this.ranTools = true;
