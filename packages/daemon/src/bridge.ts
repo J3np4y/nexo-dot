@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
 	type AgentState,
@@ -30,6 +30,8 @@ import {
 	archiveConversation,
 	CONTINUE_PROMPT,
 	conversationIdOf,
+	discardedEntryIds,
+	HistoryOmissions,
 	type HistoryPage,
 	listConversations,
 	pageHistory,
@@ -132,6 +134,9 @@ type PendingAsk = {
 type StartingPrompt = {
 	accepted: Promise<unknown>;
 	retry: boolean;
+	history?: { file: string; offset: number };
+	discarded: string[];
+	hideUserEnd?: boolean;
 	cancellation?: Promise<boolean>;
 };
 const REMEMBERED_REQUEST_IDS = 500;
@@ -196,9 +201,10 @@ export class DotBridge {
 	/** The echoed text of the current retry, which the chat already shows. */
 	private retryEcho: string | undefined;
 	/** A stop requested before acceptance also covers a reply that finishes before abort arrives. */
-	private discardStartingAnswer = false;
+	private cancelledPrompt: StartingPrompt | undefined;
 	/** The conversation switch in progress; messages sent meanwhile wait for it. */
-	private switching: Promise<void> = Promise.resolve();
+	private switching: Promise<void> | undefined;
+	private readonly historyOmissions: HistoryOmissions;
 	/** Messages waiting for the agent, as shown to the user. */
 	private queue: MessageQueue = { steering: [], followUp: [] };
 	/** Messages on their way to the agent; the session is never rotated under them. */
@@ -214,6 +220,9 @@ export class DotBridge {
 		this.options = options;
 		this.liveSwitch = new LiveModelSwitch(supervisor, (line) => this.log(line));
 		this.sessionDir = join(options.dataDir, "sessions");
+		this.historyOmissions = new HistoryOmissions(join(options.dataDir, "history-omissions.json"), (line) =>
+			this.log(line),
+		);
 		this.modelHealth = new ModelHealth(join(options.dataDir, "model-health.json"));
 		this.toolModels = new ToolModels(options.dataDir);
 		this.features = options.features ?? { conversations: false };
@@ -446,22 +455,23 @@ export class DotBridge {
 				if (!files) return;
 				// Slash commands are typed alone; a message with files always goes to the assistant.
 				if (files.length === 0 && (await this.openScreen(client, message.text))) return;
-				await this.switching;
+				while (this.switching) await this.switching;
 				if (!this.supervisor.busy && !this.startingPrompt) {
 					this.dropRetry();
 					await this.leaveSetAsideModel();
 				}
-				while (this.startingPrompt && (!this.supervisor.busy || this.startingPrompt.cancellation)) {
+				for (;;) {
+					while (this.switching) await this.switching;
 					const starting = this.startingPrompt;
+					if (!starting || (this.supervisor.busy && !starting.cancellation)) break;
 					if (starting.retry || starting.cancellation) {
 						if (!(await this.cancelStartingPrompt(starting)))
 							throw new Error("The previous answer is still stopping");
 					} else {
 						await starting.accepted.catch(() => {});
 					}
-					await this.switching;
 				}
-				if (this.discardStartingAnswer) throw new Error("The previous answer is still stopping");
+				if (this.cancelledPrompt) throw new Error("The previous answer is still stopping");
 				if (!this.supervisor.busy) this.dropRetry();
 				this.interrupted = false;
 				const busy = this.supervisor.busy;
@@ -736,16 +746,14 @@ export class DotBridge {
 				this.deliver(client, {
 					type: "history",
 					...this.conversationRef(),
-					...(this.supervisor.state === "ready"
-						? await this.currentHistory()
-						: this.engine(() => pageHistory(this.chain(), this.pageSize()))),
+					...(this.supervisor.state === "ready" ? await this.currentHistory() : this.historyPage()),
 				});
 				return;
 			case "get_earlier":
 				this.deliver(client, {
 					type: "earlier",
 					before: message.before,
-					...this.engine(() => pageHistory(this.chain(), this.pageSize(), message.before)),
+					...this.historyPage(message.before),
 				});
 				return;
 		}
@@ -796,8 +804,13 @@ export class DotBridge {
 
 	/** Runs a conversation switch; a message sent meanwhile goes to the new conversation, after its history. */
 	private changeConversation(change: () => Promise<void>): Promise<void> {
-		const run = change();
-		this.switching = run.catch(() => {});
+		const run = Promise.resolve(this.switching).then(change);
+		const switching = run
+			.catch(() => {})
+			.finally(() => {
+				if (this.switching === switching) this.switching = undefined;
+			});
+		this.switching = switching;
 		return run;
 	}
 
@@ -845,7 +858,16 @@ export class DotBridge {
 
 	private async startPrompt(prompt: AgentRecord, retry = false): Promise<void> {
 		if (retry) this.retryEcho = String(prompt.message);
-		const starting: StartingPrompt = { accepted: this.supervisor.request(prompt), retry };
+		const file = this.supervisor.sessionFile;
+		const history = file
+			? { file, offset: this.engine(() => statSync(file, { throwIfNoEntry: false })?.size ?? 0) }
+			: undefined;
+		const starting: StartingPrompt = {
+			accepted: this.supervisor.request(prompt),
+			retry,
+			discarded: [],
+			...(history ? { history } : {}),
+		};
 		this.startingPrompt = starting;
 		this.refreshState();
 		try {
@@ -863,7 +885,7 @@ export class DotBridge {
 
 	private cancelStartingPrompt(starting: StartingPrompt): Promise<boolean> {
 		if (starting.cancellation) return starting.cancellation;
-		this.discardStartingAnswer = true;
+		this.cancelledPrompt = starting;
 		this.stopRequested = true;
 		this.dropRetry();
 		starting.cancellation = starting.accepted
@@ -874,18 +896,34 @@ export class DotBridge {
 					await this.supervisor.request({ type: "abort" });
 					return settled;
 				},
-				() => {
-					this.stopRequested = false;
-					this.discardStartingAnswer = false;
-					if (this.failedAnswer) this.closeFailedAnswer({ stopped: true });
-					return true;
-				},
+				() => true,
 			)
 			.finally(() => {
+				// A directly handled or rejected prompt has no agent_settled event.
+				if (this.cancelledPrompt === starting && !this.supervisor.busy) {
+					this.finishStartingStop();
+					this.stopRequested = false;
+					if (this.failedAnswer) this.closeFailedAnswer({ stopped: true });
+				}
 				this.startingPrompt = undefined;
 				this.refreshState();
 			});
 		return starting.cancellation;
+	}
+
+	private finishStartingStop(): void {
+		const cancelled = this.cancelledPrompt;
+		this.cancelledPrompt = undefined;
+		this.retryEcho = undefined;
+		if (!cancelled?.history || cancelled.discarded.length === 0) return;
+		const { file, offset } = cancelled.history;
+		try {
+			// By agent_settled the engine has appended the messages it announced.
+			const ids = this.engine(() => discardedEntryIds(file, offset, cancelled.discarded));
+			this.historyOmissions.add(file, ids);
+		} catch (error) {
+			this.log(`could not save stopped history: ${(error as Error).message}`);
+		}
 	}
 
 	/** Resolves true when the run settles or the agent goes away, false after `timeoutMs`. */
@@ -1278,7 +1316,7 @@ export class DotBridge {
 	 */
 	private dropRetry(): void {
 		this.lastPrompt = undefined;
-		if (!this.supervisor.busy && !this.discardStartingAnswer && this.failedAnswer) {
+		if (!this.supervisor.busy && !this.cancelledPrompt && this.failedAnswer) {
 			this.closeFailedAnswer({ stopped: true });
 		}
 	}
@@ -1441,6 +1479,7 @@ export class DotBridge {
 
 	/** After a run settles, replace an oversized session; every window gets the same chat, now marked earlier. */
 	private rotateWhenIdle(): void {
+		if (this.switching) return;
 		void this.changeConversation(async () => {
 			if (!(await this.rotator.maybeRotate())) return;
 			this.broadcast({ type: "history", ...this.conversationRef(), ...(await this.currentHistory()) });
@@ -1457,9 +1496,15 @@ export class DotBridge {
 			// The engine writes a message to its session file right after announcing it;
 			// one round trip makes sure everything announced so far is on disk.
 			await this.supervisor.request({ type: "get_state" });
-			const page = this.engine(() => pageHistory(this.chain(), this.pageSize()));
+			const page = this.historyPage();
 			if (this.nextMessage === seen || attempt >= 2) return page;
 		}
+	}
+
+	private historyPage(before?: string): HistoryPage {
+		return this.engine(() =>
+			pageHistory(this.chain(), this.pageSize(), before, this.historyOmissions.entries),
+		);
 	}
 
 	/** The open chat's session files, oldest first. */
@@ -1496,8 +1541,7 @@ export class DotBridge {
 				if (event.state !== "ready") {
 					this.mascotaResultado = undefined;
 					this.stopRequested = false;
-					this.discardStartingAnswer = false;
-					this.retryEcho = undefined;
+					this.finishStartingStop();
 					this.clearRun();
 					this.clearQueue();
 				} else {
@@ -1539,8 +1583,8 @@ export class DotBridge {
 				// The title of a new conversation comes from its first message.
 				this.broadcast(this.conversationsPayload());
 				if (this.stopRequested) this.mascotaResultado ??= "cancelado";
-				if (this.discardStartingAnswer) {
-					this.discardStartingAnswer = false;
+				if (this.cancelledPrompt) {
+					this.finishStartingStop();
 					this.closeFailedAnswer({ stopped: true });
 				}
 				if (this.failedAnswer) {
@@ -1592,6 +1636,7 @@ export class DotBridge {
 			const rawText = textOf(message);
 			if (rawText === this.retryEcho) {
 				this.retryEcho = undefined;
+				if (this.cancelledPrompt) this.cancelledPrompt.hideUserEnd = true;
 				return;
 			}
 			// A queued message was taken instead of a retry: the failed answer ends before it.
@@ -1612,7 +1657,7 @@ export class DotBridge {
 	}
 
 	private onMessageUpdate(event: AgentRecord): void {
-		if (this.discardStartingAnswer) return;
+		if (this.cancelledPrompt) return;
 		const update = event.assistantMessageEvent as { type?: string; delta?: unknown } | undefined;
 		if (update?.type !== "text_delta" || typeof update.delta !== "string") return;
 		this.assistantId ??= `m${++this.nextMessage}`;
@@ -1630,7 +1675,15 @@ export class DotBridge {
 		const message = event.message as
 			| { role?: string; stopReason?: string; errorMessage?: string }
 			| undefined;
-		if (message?.role !== "assistant" || this.discardStartingAnswer) return;
+		const cancelled = this.cancelledPrompt;
+		if (cancelled) {
+			if (message?.role === "assistant" || (message?.role === "user" && cancelled.hideUserEnd)) {
+				cancelled.discarded.push(JSON.stringify(message));
+				if (message.role === "user") cancelled.hideUserEnd = false;
+			}
+			return;
+		}
+		if (message?.role !== "assistant") return;
 		const messageId = this.assistantId ?? `m${++this.nextMessage}`;
 		const text = presentText(textOf(message));
 		// The engine ends a stopped answer as "aborted", or as an error when a session switch tore it down.
@@ -1666,7 +1719,7 @@ export class DotBridge {
 	}
 
 	private onTool(event: AgentRecord): void {
-		if (this.discardStartingAnswer) return;
+		if (this.cancelledPrompt) return;
 		const id = String(event.toolCallId ?? "");
 		const started = event.type === "tool_execution_start";
 		if (started) this.ranTools = true;

@@ -23,7 +23,7 @@ async function setup(env: NodeJS.ProcessEnv) {
 	const client = { send: (payload: ServerPayload) => received.push(payload) };
 	bridge.attach(client);
 	await supervisor.start();
-	return { bridge, client, received, logs, supervisor };
+	return { bridge, client, received, logs, supervisor, dataDir };
 }
 
 describe("stopping before a switch", () => {
@@ -115,5 +115,79 @@ describe("while a prompt is being accepted", () => {
 		expect(stopped).toBeGreaterThanOrEqual(0);
 		expect(history).toBeGreaterThan(stopped);
 		expect(bridge.agentState).toBe("idle");
+	});
+
+	it("waits for the new conversation when stopping a retry settles the old one", async () => {
+		const { bridge, client, received, supervisor } = await delayedPrompt(2, "uno");
+		const request = supervisor.request.bind(supervisor);
+		supervisor.request = async (command) => {
+			if (command.type === "new_session") await new Promise((resolve) => setTimeout(resolve, 200));
+			return request(command);
+		};
+		const stopped = bridge.handle(client, { type: "abort" });
+		const sent = bridge.handle(client, { type: "send", text: "dos" });
+		// Let the send reach the cancellation wait before the conversation switch starts.
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		const switched = bridge.handle(client, { type: "new_conversation" });
+		await Promise.all([stopped, switched, sent]);
+		await waitFor(() => received.some((p) => p.type === "message_done" && p.text === "Echo: dos"));
+		const history = received.findIndex((p) => p.type === "history");
+		const user = received.findIndex((p) => p.type === "user_message" && p.text === "dos");
+		expect(user).toBeGreaterThan(history);
+		await bridge.handle(client, { type: "get_history" });
+		expect(received.at(-1)).toMatchObject({
+			type: "history",
+			messages: [{ text: "dos" }, { text: "Echo: dos" }],
+		});
+	});
+
+	it("can send again after stopping a prompt handled directly by the engine", async () => {
+		const { bridge, client, received, supervisor } = await setup({});
+		const request = supervisor.request.bind(supervisor);
+		let accept!: () => void;
+		const pending = new Promise<void>((resolve) => {
+			accept = resolve;
+		});
+		let entered = false;
+		supervisor.request = async (command) => {
+			if (command.type !== "prompt" || command.message !== "/engine-command") return request(command);
+			entered = true;
+			await pending;
+			return { type: "response", command: "prompt", success: true, data: { disposition: "handled" } };
+		};
+		const sent = bridge.handle(client, { type: "send", text: "/engine-command" });
+		await waitFor(() => entered);
+		const stopped = bridge.handle(client, { type: "abort" });
+		accept();
+		await Promise.all([sent, stopped]);
+		expect(bridge.agentState).toBe("idle");
+		await bridge.handle(client, { type: "send", text: "after stop" });
+		expect(received.filter((p) => p.type === "error")).toEqual([]);
+		await waitFor(() => received.some((p) => p.type === "message_done" && p.text === "Echo: after stop"));
+	});
+
+	it("keeps a discarded retry out of history after reopening and restarting", async () => {
+		const { bridge, client, received, supervisor, dataDir } = await delayedPrompt(2, "hola");
+		await bridge.handle(client, { type: "abort" });
+		expect(received.filter((p) => p.type === "message_done")).toMatchObject([{ stopped: true }]);
+		await bridge.handle(client, { type: "get_history" });
+		const history = received.at(-1);
+		expect(history).toMatchObject({ type: "history", messages: [{ role: "user", text: "hola" }] });
+		if (history?.type !== "history" || !history.conversationId) throw new Error("Missing conversation id");
+		await bridge.handle(client, { type: "new_conversation" });
+		await supervisor.stop();
+		const restarted = fakeSupervisor({ dataDir });
+		supervisors.push(restarted.supervisor);
+		const reopened = new DotBridge(restarted.supervisor, { dataDir, features: { conversations: true } });
+		reopened.attach(client);
+		await restarted.supervisor.start();
+		await reopened.handle(client, { type: "open_conversation", conversationId: history.conversationId });
+		await reopened.handle(client, { type: "send", text: "hola" });
+		await waitFor(() => received.some((p) => p.type === "message_done" && p.text === "Echo: hola"));
+		await reopened.handle(client, { type: "get_history" });
+		expect(received.at(-1)).toMatchObject({
+			type: "history",
+			messages: [{ text: "hola" }, { text: "hola" }, { text: "Echo: hola" }],
+		});
 	});
 });

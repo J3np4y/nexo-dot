@@ -1,7 +1,12 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CONTINUE_PROMPT, historyFromMessages, resolveConversation } from "../src/conversations.ts";
+import {
+	CONTINUE_PROMPT,
+	historyFromMessages,
+	pageHistory,
+	resolveConversation,
+} from "../src/conversations.ts";
 import { tempDir } from "./helpers.ts";
 import { canCreateFileSymlinks, symlinkDirectory } from "./support/fixture-capabilities.ts";
 
@@ -46,6 +51,22 @@ describe("historyFromMessages, answers cut half way", () => {
 			["assistant", "Half"],
 		]);
 		expect(texts([asked, cut, { role: "user", content: "otra" }]).at(1)).toEqual(["assistant", "Half"]);
+	});
+
+	it("keeps a stopped partial reply and a later identical exchange on separate history pages", () => {
+		const file = join(tempDir(), "chat.jsonl");
+		const messages = [asked, cut, asked, whole, asked, whole];
+		writeFileSync(
+			file,
+			messages.map((message, id) => JSON.stringify({ type: "message", id: String(id), message })).join("\n"),
+		);
+		pageHistory([file], 2); // Prime the cache before Dot records the stop.
+		const omissions = new Map([[file, new Set(["2", "3"])]]);
+		const latest = pageHistory([file], 2, undefined, omissions);
+		expect(latest.hasEarlier).toBe(true);
+		expect(latest.messages.map((m) => m.text)).toEqual(["prueba", "hola"]);
+		const earlier = pageHistory([file], 2, latest.messages[0]?.id, omissions);
+		expect(earlier.messages.map((m) => m.text)).toEqual(["prueba", "Half"]);
 	});
 });
 

@@ -13,6 +13,7 @@ import {
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { Activity, ConversationSummary, HistoryMessage } from "@nexo-dot/protocol";
 import { describeTool, textOf } from "./presentation.ts";
+import { writePrivateFile } from "./private-file.ts";
 import { splitAttachments } from "./uploads.ts";
 import { presentText } from "./white-label.ts";
 
@@ -20,6 +21,7 @@ const TITLE_SCAN_BYTES = 256 * 1024;
 const TITLE_LENGTH = 60;
 const PAGE_ID = /^s(\d+)-(\d+)$/;
 const CACHED_FILES = 8;
+const DISCARDED_REPLY = Symbol("discarded reply");
 
 /** Session files under `sessionDir` (and one level of subfolders), newest first. */
 export function listConversations(sessionDir: string): ConversationSummary[] {
@@ -110,13 +112,18 @@ function readHead(path: string): string {
 
 /** The messages a session file records, in order; context-only entries (summaries, handoffs) are not messages. */
 export function readSessionMessages(file: string): unknown[] {
+	return sessionMessages(file).map((entry) => entry.message);
+}
+
+function sessionMessages(file: string, offset = 0): { id?: string; message: unknown }[] {
 	if (!existsSync(file)) return [];
-	const messages: unknown[] = [];
-	for (const line of readFileSync(file, "utf8").split("\n")) {
+	const messages: { id?: string; message: unknown }[] = [];
+	for (const line of readFileSync(file).subarray(offset).toString("utf8").split("\n")) {
 		if (!line.includes('"message"')) continue;
 		try {
-			const entry = JSON.parse(line) as { type?: unknown; message?: unknown };
-			if (entry.type === "message" && entry.message) messages.push(entry.message);
+			const { type, id, message } = JSON.parse(line) as { type?: unknown; id?: unknown; message?: unknown };
+			if (type === "message" && message)
+				messages.push({ ...(typeof id === "string" ? { id } : {}), message });
 		} catch {
 			// A torn last line while the engine writes; it is read again next time.
 		}
@@ -124,17 +131,66 @@ export function readSessionMessages(file: string): unknown[] {
 	return messages;
 }
 
-const turnCache = new Map<string, { size: number; mtimeMs: number; turns: HistoryMessage[] }>();
+/** Resolve discarded events against the entries written by that prompt, newest first. */
+export function discardedEntryIds(file: string, offset: number, discarded: readonly string[]): string[] {
+	const unmatched = [...discarded];
+	const ids: string[] = [];
+	for (const { id, message } of sessionMessages(file, offset).reverse()) {
+		if (!id) continue;
+		const match = unmatched.lastIndexOf(JSON.stringify(message));
+		if (match < 0) continue;
+		ids.push(id);
+		unmatched.splice(match, 1);
+		if (unmatched.length === 0) break;
+	}
+	return ids;
+}
+
+/** Dot's display exclusions, keyed by session file and stable engine entry id. */
+export class HistoryOmissions {
+	readonly entries = new Map<string, ReadonlySet<string>>();
+	private readonly path: string;
+
+	constructor(path: string, log: (message: string) => void) {
+		this.path = path;
+		try {
+			if (!existsSync(path)) return;
+			const files = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+			for (const [file, ids] of Object.entries(files)) {
+				if (Array.isArray(ids)) this.entries.set(file, new Set(ids.filter((id) => typeof id === "string")));
+			}
+		} catch (error) {
+			log(`could not read stopped history: ${(error as Error).message}`);
+		}
+	}
+
+	add(file: string, ids: string[]): void {
+		if (ids.length === 0) return;
+		const path = resolve(file);
+		this.entries.set(path, new Set([...(this.entries.get(path) ?? []), ...ids]));
+		const data = Object.fromEntries([...this.entries].map(([key, set]) => [key, [...set]]));
+		writePrivateFile(this.path, `${JSON.stringify(data)}\n`);
+	}
+}
+
+const turnCache = new Map<
+	string,
+	{ size: number; mtimeMs: number; omitted: ReadonlySet<string> | undefined; turns: HistoryMessage[] }
+>();
 
 /** The display turns of one session file, cached while the file is unchanged (earlier files never change). */
-function sessionTurns(file: string): HistoryMessage[] {
+function sessionTurns(file: string, omitted: ReadonlySet<string> | undefined): HistoryMessage[] {
 	if (!existsSync(file)) return [];
 	const { size, mtimeMs } = statSync(file);
 	const cached = turnCache.get(file);
-	if (cached?.size === size && cached.mtimeMs === mtimeMs) return cached.turns;
-	const turns = historyFromMessages(readSessionMessages(file));
+	if (cached?.size === size && cached.mtimeMs === mtimeMs && cached.omitted === omitted) return cached.turns;
+	const messages = sessionMessages(file).flatMap(({ id, message }) => {
+		if (!id || !omitted?.has(id)) return [message];
+		return (message as AgentMessage).role === "assistant" ? [DISCARDED_REPLY] : [];
+	});
+	const turns = historyFromMessages(messages);
 	turnCache.delete(file);
-	turnCache.set(file, { size, mtimeMs, turns });
+	turnCache.set(file, { size, mtimeMs, omitted, turns });
 	if (turnCache.size > CACHED_FILES) turnCache.delete(turnCache.keys().next().value as string);
 	return turns;
 }
@@ -150,7 +206,13 @@ export interface HistoryPage {
  * Ids are `s<file index>-<turn number>`, which stay valid while the chain grows.
  * An unknown `before` yields an empty page.
  */
-export function pageHistory(chain: string[], limit: number, before?: string): HistoryPage {
+export function pageHistory(
+	chain: string[],
+	limit: number,
+	before?: string,
+	omissions?: ReadonlyMap<string, ReadonlySet<string>>,
+): HistoryPage {
+	const turnsIn = (path: string) => sessionTurns(path, omissions?.get(resolve(path)));
 	let file = chain.length - 1;
 	let end = Number.POSITIVE_INFINITY;
 	if (before !== undefined) {
@@ -161,14 +223,14 @@ export function pageHistory(chain: string[], limit: number, before?: string): Hi
 	}
 	const page: HistoryMessage[] = [];
 	for (; file >= 0; file--, end = Number.POSITIVE_INFINITY) {
-		const turns = sessionTurns(chain[file] as string).slice(0, end);
+		const turns = turnsIn(chain[file] as string).slice(0, end);
 		const start = Math.max(0, turns.length - (limit - page.length));
 		const earlier = file < chain.length - 1 ? { earlier: true as const } : {};
 		page.unshift(
 			...turns.slice(start).map((turn, i) => ({ ...turn, id: `s${file}-${start + i + 1}`, ...earlier })),
 		);
 		if (page.length >= limit) {
-			const more = start > 0 || chain.slice(0, file).some((path) => sessionTurns(path).length > 0);
+			const more = start > 0 || chain.slice(0, file).some((path) => turnsIn(path).length > 0);
 			return { messages: page, hasEarlier: more };
 		}
 	}
@@ -201,7 +263,15 @@ export function historyFromMessages(messages: unknown[]): HistoryMessage[] {
 	let index = 0;
 	// The assistant turn whose last answer failed, and its text before that answer.
 	let cut: { turn: HistoryMessage; before: string } | undefined;
+	let stoppedTurn: HistoryMessage | undefined;
 	for (const raw of messages) {
+		if (raw === DISCARDED_REPLY) {
+			// Close the failed turn so a later identical user message starts a new turn.
+			const last = history.at(-1);
+			if (last?.role === "assistant") stoppedTurn = last;
+			cut = undefined;
+			continue;
+		}
 		const m = raw as AgentMessage;
 		if (m.role === "user") {
 			const { text, attachments } = splitAttachments(textOf(m));
@@ -212,6 +282,7 @@ export function historyFromMessages(messages: unknown[]): HistoryMessage[] {
 			if (text === CONTINUE_PROMPT && attachments.length === 0) continue;
 			if (
 				last?.role === "assistant" &&
+				last !== stoppedTurn &&
 				(cut?.turn === last || (!last.text && last.activities.length === 0)) &&
 				before?.role === "user" &&
 				before.text === text &&
