@@ -18,11 +18,11 @@ const WITH_CONVERSATIONS = `http://127.0.0.1:${E2E_CONVERSATIONS_PORT}`;
 
 async function open(page: Page, base = "") {
 	await page.goto(`${base}/#token=${E2E_TOKEN}`);
-	await expect(page.getByRole("textbox", { name: "Message" })).toBeEnabled();
+	await expect(page.getByRole("textbox", { name: "Mensaje" })).toBeEnabled();
 }
 
 async function say(page: Page, text: string) {
-	const box = page.getByRole("textbox", { name: "Message" });
+	const box = page.getByRole("textbox", { name: "Mensaje" });
 	await box.fill(text);
 	await box.press("Enter");
 }
@@ -38,7 +38,7 @@ test("chats and streams the answer, and removes the token from the address bar",
 test("answers a question card", async ({ page }) => {
 	await open(page);
 	await say(page, "ask:select");
-	const card = page.getByRole("region", { name: "The assistant needs your answer" });
+	const card = page.getByRole("region", { name: "El asistente necesita tu respuesta" });
 	await expect(card).toContainText("Pick a color");
 	await card.getByRole("button", { name: "Blue" }).click();
 	await expect(card).toBeHidden();
@@ -47,15 +47,15 @@ test("answers a question card", async ({ page }) => {
 
 test("starts a new conversation and reopens the previous one", async ({ page }) => {
 	await open(page, WITH_CONVERSATIONS);
-	await page.getByRole("button", { name: "New conversation" }).click();
+	await page.getByRole("button", { name: "Nueva conversación" }).click();
 	await expect(page.getByText("Hi! What can I do for you?")).toBeVisible();
 	await say(page, "plan my trip");
 	await expect(page.locator(".message-assistant").last()).toHaveText("Echo: plan my trip");
-	await page.getByRole("button", { name: "New conversation" }).click();
+	await page.getByRole("button", { name: "Nueva conversación" }).click();
 	await expect(page.getByText("Hi! What can I do for you?")).toBeVisible();
-	await page.getByRole("button", { name: "Conversations" }).click();
+	await page.getByRole("button", { name: "Conversaciones" }).click();
 	await page
-		.getByRole("navigation", { name: "Earlier conversations" })
+		.getByRole("navigation", { name: "Conversaciones anteriores" })
 		.getByRole("button", { name: /plan my trip/ })
 		.click();
 	await expect(page.locator(".message-assistant").last()).toHaveText("Echo: plan my trip");
@@ -65,18 +65,18 @@ test("starts a new conversation and reopens the previous one", async ({ page }) 
 test("offers to continue after the assistant was interrupted", async ({ page }) => {
 	await open(page);
 	await say(page, "crash");
-	await expect(page.getByText("I was interrupted. Continue?")).toBeVisible({ timeout: 15_000 });
-	await page.getByRole("button", { name: "Continue" }).click();
+	await expect(page.getByText("La respuesta se interrumpió. ¿Continuar?")).toBeVisible({ timeout: 15_000 });
+	await page.getByRole("button", { name: "Continuar" }).click();
 	await expect(page.locator(".message-assistant").last()).toHaveText("Echo: Continue where you left off.");
-	await expect(page.getByText("I was interrupted. Continue?")).toBeHidden();
+	await expect(page.getByText("La respuesta se interrumpió. ¿Continuar?")).toBeHidden();
 });
 
 test("shows a message sent while the assistant works as queued, then delivers it", async ({ page }) => {
 	await open(page);
 	await say(page, "slow");
-	await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Detener" })).toBeVisible();
 	await say(page, "queued one");
-	const queued = page.getByRole("article", { name: "Queued message" });
+	const queued = page.getByRole("article", { name: "Mensaje en cola" });
 	await expect(queued).toHaveCount(1);
 	await expect(queued).toContainText("Queued");
 	await expect(queued.locator(".message-body")).toHaveText("queued one");
@@ -92,30 +92,30 @@ test("asks before leaving a running answer, then opens the other conversation wi
 	page,
 }) => {
 	await open(page, WITH_CONVERSATIONS);
-	await page.getByRole("button", { name: "New conversation" }).click();
+	await page.getByRole("button", { name: "Nueva conversación" }).click();
 	await expect(page.getByText("Hi! What can I do for you?")).toBeVisible();
 	await say(page, "first chat");
 	await expect(page.locator(".message-assistant").last()).toHaveText("Echo: first chat");
-	await page.getByRole("button", { name: "New conversation" }).click();
+	await page.getByRole("button", { name: "Nueva conversación" }).click();
 	await expect(page.getByText("Hi! What can I do for you?")).toBeVisible();
 	await say(page, "hang");
-	await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Detener" })).toBeVisible();
 
-	await page.getByRole("button", { name: "Conversations" }).click();
+	await page.getByRole("button", { name: "Conversaciones" }).click();
 	await page
-		.getByRole("navigation", { name: "Earlier conversations" })
+		.getByRole("navigation", { name: "Conversaciones anteriores" })
 		.getByRole("button", { name: /first chat/ })
 		.click();
-	const dialog = page.getByRole("alertdialog", { name: "Stop and switch?" });
+	const dialog = page.getByRole("alertdialog", { name: "¿Detener y cambiar?" });
 	await expect(dialog).toContainText(
-		"The assistant is still answering. Stop it and open the other conversation?",
+		"El asistente sigue respondiendo. ¿Detenerlo y abrir la otra conversación?",
 	);
-	await dialog.getByRole("button", { name: "Stop and switch" }).click();
+	await dialog.getByRole("button", { name: "Detener y cambiar" }).click();
 
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("first chat");
 	await expect(page.locator(".message-user")).toHaveText(["first chat"]);
 	await expect(page.locator(".message-assistant")).toHaveText(["Echo: first chat"]);
-	await expect(page.getByRole("button", { name: "Stop" })).toBeHidden();
+	await expect(page.getByRole("button", { name: "Detener" })).toBeHidden();
 	await expect(dialog).toBeHidden();
 	await expect(page.locator(".notice")).toHaveCount(0);
 	await expect(page.locator(".message-note-error")).toHaveCount(0);
@@ -123,21 +123,21 @@ test("asks before leaving a running answer, then opens the other conversation wi
 
 test("closes open options when the user starts typing, with titled header icons", async ({ page }) => {
 	await open(page);
-	for (const name of ["Accounts", "Profiles"]) {
+	for (const name of ["Cuentas", "Perfiles"]) {
 		await expect(page.getByRole("button", { name })).toHaveAttribute("title", name);
 	}
-	await page.getByRole("button", { name: "Profiles" }).click();
-	await expect(page.getByRole("region", { name: "Profiles" })).toBeVisible();
-	await page.getByRole("textbox", { name: "Message" }).pressSequentially("h");
-	await expect(page.getByRole("region", { name: "Profiles" })).toBeHidden();
-	await expect(page.getByRole("textbox", { name: "Message" })).toHaveValue("h");
+	await page.getByRole("button", { name: "Perfiles" }).click();
+	await expect(page.getByRole("region", { name: "Perfiles" })).toBeVisible();
+	await page.getByRole("textbox", { name: "Mensaje" }).pressSequentially("h");
+	await expect(page.getByRole("region", { name: "Perfiles" })).toBeHidden();
+	await expect(page.getByRole("textbox", { name: "Mensaje" })).toHaveValue("h");
 });
 
 test("keeps one continuous chat: the header shows the assistant, with no conversations", async ({ page }) => {
 	await open(page);
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nexo Dot");
-	await expect(page.getByRole("button", { name: "New conversation" })).toHaveCount(0);
-	await expect(page.getByRole("button", { name: "Conversations" })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Nueva conversación" })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Conversaciones" })).toHaveCount(0);
 });
 
 test("crosses a session rotation without a seam, and shows earlier messages on request", async ({ page }) => {
@@ -149,7 +149,7 @@ test("crosses a session rotation without a seam, and shows earlier messages on r
 	await say(page, "compact");
 	// The second compaction rotates the session (NEXO_DOT_ROTATE_COMPACTIONS=2 in serve.ts).
 	const divider = page.locator(".earlier-divider");
-	await expect(divider).toHaveText("Earlier messages");
+	await expect(divider).toHaveText("Mensajes anteriores");
 	await say(page, "recall");
 	// The new session knows the earlier one through the hidden handoff, which never shows as a message.
 	await expect(page.locator(".message-assistant").last()).toContainText("Summary: ");
@@ -180,7 +180,7 @@ test("opens accounts with /login, offers subscriptions without Claude, and conne
 }) => {
 	await open(page);
 	await say(page, "/login");
-	const accounts = page.getByRole("region", { name: "Accounts" });
+	const accounts = page.getByRole("region", { name: "Cuentas" });
 	await expect(accounts).toBeVisible();
 	const useSubscription = accounts.getByRole("button", { name: /^Use a subscription/ });
 	const useApiKey = accounts.getByRole("button", { name: /^Use an API key/ });
@@ -188,31 +188,31 @@ test("opens accounts with /login, offers subscriptions without Claude, and conne
 	await expect(useApiKey).toBeVisible();
 
 	await useSubscription.click();
-	const subscriptions = accounts.getByRole("region", { name: "Use a subscription" });
+	const subscriptions = accounts.getByRole("region", { name: "Usar una suscripción" });
 	await expect(subscriptions.getByRole("button", { name: /^Sign in with .*ChatGPT/ }).first()).toBeVisible();
 	// A Claude subscription cannot be used from here, so it is never offered.
 	await expect(accounts.getByRole("button", { name: /Claude Pro\/Max/ })).toHaveCount(0);
 	await accounts.getByRole("button", { name: "Back", exact: true }).click();
 
 	await useApiKey.click();
-	const apiKeys = accounts.getByRole("region", { name: "Use an API key" });
-	await accounts.getByRole("searchbox", { name: "Search providers" }).fill("OpenAI");
+	const apiKeys = accounts.getByRole("region", { name: "Usar una clave de API" });
+	await accounts.getByRole("searchbox", { name: "Buscar proveedores" }).fill("OpenAI");
 	await apiKeys.getByRole("button", { name: "Use an API key for OpenAI" }).click();
 	const key = accounts.getByLabel("Enter OpenAI API key");
 	await expect(key).toHaveAttribute("type", "password");
 	await key.fill("sk-e2e-not-real");
-	await accounts.getByRole("button", { name: "Continue" }).click();
+	await accounts.getByRole("button", { name: "Continuar" }).click();
 	await expect(accounts.getByRole("status")).toHaveText("Connected to OpenAI.");
-	// "Back to accounts" returns to the first step, which lists connected accounts.
-	await accounts.getByRole("button", { name: "Back to accounts" }).click();
+	// "Volver a las cuentas" returns to the first step, which lists connected accounts.
+	await accounts.getByRole("button", { name: "Volver a las cuentas" }).click();
 	const signOut = accounts
 		.getByRole("region", { name: "Connected" })
 		.getByRole("button", { name: "Sign out of OpenAI" });
 	await expect(signOut).toBeVisible();
 	await signOut.click();
 	await expect(accounts.getByRole("button", { name: "Sign out of OpenAI" })).toHaveCount(0);
-	await accounts.getByRole("button", { name: "Close accounts" }).click();
-	await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+	await accounts.getByRole("button", { name: "Cerrar cuentas" }).click();
+	await expect(page.getByRole("textbox", { name: "Mensaje" })).toBeVisible();
 });
 
 // Connecting, setting up, importing, and approving drafts are the desktop app's (S25.2): the
@@ -220,8 +220,8 @@ test("opens accounts with /login, offers subscriptions without Claude, and conne
 // browser the list stays readable and every control says where to go instead.
 test("the browser lists connectors but leaves every change to the desktop app", async ({ page }) => {
 	await open(page);
-	await page.getByRole("button", { name: "Connectors" }).click();
-	const screen = page.getByRole("region", { name: "Connectors" });
+	await page.getByRole("button", { name: "Conectores" }).click();
+	const screen = page.getByRole("region", { name: "Conectores" });
 	for (const name of ["Notion", "Linear", "Atlassian"]) {
 		await expect(screen.getByRole("listitem", { name })).toBeVisible();
 	}
@@ -234,7 +234,7 @@ test("the browser lists connectors but leaves every change to the desktop app", 
 test("shows a connector action as an approval card with a preview", async ({ page }) => {
 	await open(page);
 	await say(page, "ask:approval");
-	const card = page.getByRole("region", { name: "The assistant needs your answer" });
+	const card = page.getByRole("region", { name: "El asistente necesita tu respuesta" });
 	await expect(card).toContainText("Allow Notion to create pages?");
 	await expect(card).toContainText("parent: Team notes");
 	await expect(card).toContainText("title: Weekly plan");
@@ -250,13 +250,13 @@ test("shows a connector action as an approval card with a preview", async ({ pag
 test("creates a profile with /profiles, edits a role, and switches to it", async ({ page }) => {
 	await open(page);
 	await say(page, "/profiles");
-	const profiles = page.getByRole("region", { name: "Profiles" });
+	const profiles = page.getByRole("region", { name: "Perfiles" });
 	await expect(profiles).toBeVisible();
-	await expect(profiles.getByText("No profiles yet.")).toBeVisible();
+	await expect(profiles.getByText("Todavía no hay perfiles.")).toBeVisible();
 	await expect(profiles.getByRole("button", { name: "Import my Gentle Shell profiles" })).toBeHidden();
 
-	await profiles.getByRole("button", { name: "New profile" }).click();
-	await profiles.getByRole("textbox", { name: "Profile name" }).fill("e2e-focus");
+	await profiles.getByRole("button", { name: "Nuevo perfil" }).click();
+	await profiles.getByRole("textbox", { name: "Nombre del perfil" }).fill("e2e-focus");
 	await profiles.getByRole("combobox", { name: "Main assistant model" }).selectOption({ label: "Fake Fast" });
 	await profiles.getByRole("button", { name: "Save" }).click();
 	const item = profiles.getByRole("listitem").filter({ has: page.getByText("e2e-focus", { exact: true }) });
@@ -269,7 +269,7 @@ test("creates a profile with /profiles, edits a role, and switches to it", async
 
 	expect(agentCommands()).toEqual([]);
 	await item.getByRole("button", { name: "Use" }).click();
-	await expect(item.getByText("In use")).toBeVisible();
+	await expect(item.getByText("En uso")).toBeVisible();
 	await expect(item.getByRole("button", { name: "Use" })).toBeHidden();
 
 	const roles = { orchestrator: { model: "fake/fake-fast", thinking: "high" } };
@@ -290,9 +290,9 @@ test("creates a profile with /profiles, edits a role, and switches to it", async
 		{ type: "set_thinking_level", level: "high", busy: false },
 	]);
 
-	await profiles.getByRole("button", { name: "Close profiles" }).click();
-	await page.getByRole("button", { name: "Profiles" }).click();
-	await expect(page.getByRole("region", { name: "Profiles" }).getByText("In use")).toBeVisible();
+	await profiles.getByRole("button", { name: "Cerrar perfiles" }).click();
+	await page.getByRole("button", { name: "Perfiles" }).click();
+	await expect(page.getByRole("region", { name: "Perfiles" }).getByText("En uso")).toBeVisible();
 });
 
 test("explains a rejected access key", async ({ page }) => {

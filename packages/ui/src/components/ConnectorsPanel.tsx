@@ -71,13 +71,13 @@ export function ConnectorsPanel({
 		flow?.flowId?.startsWith("connector-setup-") && flow.events.every((event) => event.kind === "progress");
 
 	return (
-		<section className="accounts connectors" aria-label="Connectors">
+		<section className="accounts connectors" aria-label="Conectores">
 			<header className="accounts-header">
-				<h2>Connectors</h2>
+				<h2>Conectores</h2>
 				<button
 					type="button"
 					className="icon"
-					aria-label="Close connectors"
+					aria-label="Cerrar conectores"
 					onClick={() => dispatch({ type: "connectors", open: false })}
 				>
 					×
@@ -112,12 +112,12 @@ export function ConnectorsPanel({
 								type="button"
 								onClick={() => send({ type: "auth_reply", flowId: flow.flowId ?? "", cancelled: true })}
 							>
-								Cancel
+								Cancelar
 							</button>
 						) : null}
 						{flow.done ? (
 							<button type="button" onClick={() => dispatch({ type: "connectors", open: true })}>
-								Back to connectors
+								Volver a los conectores
 							</button>
 						) : null}
 					</div>
@@ -134,7 +134,7 @@ export function ConnectorsPanel({
 				<>
 					<div className="connector-actions">
 						<button type="button" onClick={() => setAdding(!adding)} aria-expanded={adding}>
-							Add another connector
+							Añadir otro conector
 						</button>
 						<button type="button" onClick={() => send({ type: "connectors_scan" })}>
 							Import my MCP servers
@@ -198,7 +198,7 @@ export function PairedApps({ apps, revoke }: { apps: string[]; revoke: (app: str
 	if (apps.length === 0) return null;
 	return (
 		<section className="paired-apps" aria-label="Nexo apps">
-			<h3>Nexo apps</h3>
+			<h3>Apps de Nexo</h3>
 			<p className="muted">
 				These apps can ask Dot for quick answers. Revoking one stops its requests at once.
 			</p>
@@ -235,7 +235,7 @@ function ConnectorGuideView({ connector: c, openUrl, back, next, canChange }: Co
 	if (!guide) return null;
 	return (
 		<section className="connector-guide" aria-label={`Set up ${c.name}`}>
-			<h3>Set up {c.name}</h3>
+			<h3>Configurar {c.name}</h3>
 			<ol>
 				{guide.steps.map((step) => (
 					<li key={step} className="connector-step">
@@ -262,7 +262,7 @@ function ConnectorGuideView({ connector: c, openUrl, back, next, canChange }: Co
 					Back
 				</button>
 				<button type="button" className="primary" disabled={!canChange} onClick={next}>
-					Continue
+					Continuar
 				</button>
 			</div>
 		</section>
@@ -280,7 +280,7 @@ function AddAnother({ ask, cancel }: { ask: (what: string) => void; cancel: () =
 			}}
 		>
 			<label>
-				<span>What do you want to connect?</span>
+				<span>¿Qué quieres conectar?</span>
 				<input
 					type="text"
 					autoComplete="off"
@@ -297,7 +297,7 @@ function AddAnother({ ask, cancel }: { ask: (what: string) => void; cancel: () =
 					Ask the assistant
 				</button>
 				<button type="button" onClick={cancel}>
-					Cancel
+					Cancelar
 				</button>
 			</div>
 		</form>
@@ -318,8 +318,8 @@ function ImportList({ found, importServers, close }: ImportListProps) {
 		setChosen((current) => (current.includes(id) ? current.filter((c) => c !== id) : [...current, id]));
 	const count = chosen.length;
 	return (
-		<section className="connector-imports" aria-label="Found these servers">
-			<h3>Found these servers</h3>
+		<section className="connector-imports" aria-label="Servidores encontrados">
+			<h3>Servidores encontrados</h3>
 			{found.length === 0 ? (
 				<p className="muted">No MCP servers were found in your other apps.</p>
 			) : (
@@ -351,7 +351,7 @@ function ImportList({ found, importServers, close }: ImportListProps) {
 									</p>
 								))}
 								{candidate.duplicateOf ? (
-									<p className="connector-note">Already in your connectors as {candidate.duplicateOf}.</p>
+									<p className="connector-note">Ya figura en tus conectores como {candidate.duplicateOf}.</p>
 								) : candidate.reason ? (
 									<p className="connector-note">{candidate.reason}</p>
 								) : null}
@@ -372,7 +372,7 @@ function ImportList({ found, importServers, close }: ImportListProps) {
 					</button>
 				) : null}
 				<button type="button" onClick={close}>
-					Close the list
+					Cerrar la lista
 				</button>
 			</div>
 		</section>
@@ -423,7 +423,7 @@ function ReadToolsPicker({
 	const offered = (reported?.tools ?? []).filter((t) => t.readOnlyHint);
 	return (
 		<fieldset className="connector-read-tools">
-			<legend>Read tools for read only</legend>
+			<legend>Herramientas de solo lectura</legend>
 			<p className="connector-note">
 				{saved.length > 0
 					? `${saved.length} approved. Only tools the server says just read are used, and only these.`
@@ -439,7 +439,7 @@ function ReadToolsPicker({
 			</button>
 			{reported?.error ? <p role="alert">{reported.error}</p> : null}
 			{reported && !reported.error && offered.length === 0 ? (
-				<p className="connector-note">This server does not mark any tool as read only.</p>
+				<p className="connector-note">Este servidor no identifica herramientas de solo lectura.</p>
 			) : null}
 			{offered.map((tool) => (
 				<label key={tool.name}>
@@ -570,7 +570,7 @@ function ConnectorRow({ connector: c, appSend, reported, connect, signIn, setUp 
 				) : null}
 				{canSignIn && c.status === "connected" ? (
 					<button type="button" aria-label={`Sign in to ${c.name} again`} disabled={locked} onClick={signIn}>
-						Sign in again
+						Volver a iniciar sesión
 					</button>
 				) : null}
 				{c.enabled ? (

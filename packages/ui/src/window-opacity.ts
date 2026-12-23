@@ -9,7 +9,7 @@ const KEY = "nexo-dot-window-opacity";
 
 export const OPACITY_MIN = 0;
 export const OPACITY_MAX = 100;
-export const OPACITY_DEFAULT = 45;
+export const OPACITY_DEFAULT = 95;
 
 export function windowOpacity(): number {
 	try {

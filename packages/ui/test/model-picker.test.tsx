@@ -49,10 +49,10 @@ async function openPicker(send = vi.fn(), initial = ready) {
 	render(<Harness initial={initial} send={send} />);
 	await userEvent.click(screen.getByRole("button", { name: "Model: GPT-5" }));
 	dispatchServer(models);
-	return { send, dialog: screen.getByRole("dialog", { name: "Choose a model" }) };
+	return { send, dialog: screen.getByRole("dialog", { name: "Elegir un modelo" }) };
 }
 
-const list = () => screen.getByRole("listbox", { name: "Models" });
+const list = () => screen.getByRole("listbox", { name: "Modelos" });
 const option = (name: string) => within(list()).getByRole("option", { name: new RegExp(`^${name}`) });
 
 describe("set-aside models", () => {
@@ -93,9 +93,9 @@ describe("model picker (S32)", () => {
 		const { send, dialog } = await openPicker();
 		expect(send).toHaveBeenCalledWith({ type: "models_list" });
 		expect(screen.getByRole("button", { name: "Model: GPT-5" })).toHaveAttribute("aria-expanded", "true");
-		expect(within(dialog).getByRole("searchbox", { name: "Search models" })).toHaveFocus();
+		expect(within(dialog).getByRole("searchbox", { name: "Buscar modelos" })).toHaveFocus();
 		const groups = within(dialog).getAllByRole("group");
-		expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["OpenAI", "NaN", "Profiles"]);
+		expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["OpenAI", "NaN", "Perfiles"]);
 		expect(within(groups[0] as HTMLElement).getAllByRole("option")).toHaveLength(2);
 		expect(within(groups[2] as HTMLElement).getByRole("option", { name: /daily/ })).toBeInTheDocument();
 		expect(option("GPT-5")).toHaveAttribute("aria-current", "true");
@@ -103,16 +103,16 @@ describe("model picker (S32)", () => {
 
 	it("filters by model or account name as the user types", async () => {
 		await openPicker();
-		await userEvent.type(screen.getByRole("searchbox", { name: "Search models" }), "nan");
+		await userEvent.type(screen.getByRole("searchbox", { name: "Buscar modelos" }), "nan");
 		expect(
 			within(list())
 				.getAllByRole("option")
 				.map((o) => o.textContent),
 		).toEqual([expect.stringContaining("NaN Big")]);
-		await userEvent.clear(screen.getByRole("searchbox", { name: "Search models" }));
-		await userEvent.type(screen.getByRole("searchbox", { name: "Search models" }), "zzz");
+		await userEvent.clear(screen.getByRole("searchbox", { name: "Buscar modelos" }));
+		await userEvent.type(screen.getByRole("searchbox", { name: "Buscar modelos" }), "zzz");
 		expect(within(list()).queryAllByRole("option")).toEqual([]);
-		expect(screen.getByText("No models match.")).toBeInTheDocument();
+		expect(screen.getByText("No se encontraron modelos.")).toBeInTheDocument();
 	});
 
 	it("selects a model by click, keeping the thinking level when the new model supports it", async () => {
@@ -129,7 +129,7 @@ describe("model picker (S32)", () => {
 
 	it("moves with the arrow keys and selects with Enter", async () => {
 		const { send } = await openPicker();
-		const search = screen.getByRole("searchbox", { name: "Search models" });
+		const search = screen.getByRole("searchbox", { name: "Buscar modelos" });
 		// The highlight starts on the current model.
 		expect(search).toHaveAttribute("aria-activedescendant", option("GPT-5").id);
 		await userEvent.keyboard("{ArrowDown}");
@@ -167,7 +167,7 @@ describe("model picker (S32)", () => {
 
 	it("shows the thinking level only when the current model supports it", async () => {
 		const { send } = await openPicker();
-		const thinking = screen.getByRole("combobox", { name: "Thinking" });
+		const thinking = screen.getByRole("combobox", { name: "Razonamiento" });
 		expect(
 			within(thinking)
 				.getAllByRole("option")
@@ -181,7 +181,7 @@ describe("model picker (S32)", () => {
 			thinking: "high",
 		});
 		dispatchServer({ ...models, current: { provider: "openai", id: "gpt-4o-mini", name: "GPT-4o mini" } });
-		expect(screen.queryByRole("combobox", { name: "Thinking" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("combobox", { name: "Razonamiento" })).not.toBeInTheDocument();
 	});
 
 	it("follows the chosen model, says when it waits for the next message, and shows errors inline", async () => {

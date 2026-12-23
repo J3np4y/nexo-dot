@@ -142,33 +142,33 @@ export function SettingsPanel({ close }: { close: () => void }) {
 
 	const applying = status.kind === "applying";
 	return (
-		<section className="accounts settings" aria-label="Settings">
+		<section className="accounts settings" aria-label="Ajustes">
 			<header className="accounts-header">
-				<h2>Settings</h2>
-				<button type="button" className="icon" aria-label="Close settings" onClick={close}>
+				<h2>Ajustes</h2>
+				<button type="button" className="icon" aria-label="Cerrar ajustes" onClick={close}>
 					×
 				</button>
 			</header>
 
 			<section className="provider-section" aria-labelledby="settings-shortcut">
-				<h3 id="settings-shortcut">Keyboard shortcut</h3>
-				<p className="muted">Opens and hides the panel from any app.</p>
+				<h3 id="settings-shortcut">Atajo de teclado</h3>
+				<p className="muted">Abre y oculta el panel desde cualquier app.</p>
 				{loadFailed ? (
 					<p className="settings-error" role="alert">
-						Nexo Dot could not read the current shortcut.
+						Nexo Dot no pudo leer el atajo actual.
 					</p>
 				) : null}
 				<div className="shortcut-row">
 					{recording ? (
 						<span ref={prompt} className="shortcut-recording" tabIndex={-1}>
-							Press the new shortcut… Esc cancels.
+							Pulsa el nuevo atajo… Esc cancela.
 						</span>
 					) : (
 						<kbd className="shortcut-keys">{info ? show(info.shortcut) : "…"}</kbd>
 					)}
 					{recording ? (
 						<button type="button" onClick={() => setStatus({ kind: "idle" })}>
-							Cancel
+							Cancelar
 						</button>
 					) : (
 						<button
@@ -177,18 +177,18 @@ export function SettingsPanel({ close }: { close: () => void }) {
 							disabled={!info || applying}
 							onClick={() => setStatus({ kind: "recording" })}
 						>
-							Change
+							Cambiar
 						</button>
 					)}
 				</div>
 				{status.kind === "applying" ? (
 					<p className="muted" role="status">
-						Applying {show(status.shortcut)}…
+						Aplicando {show(status.shortcut)}…
 					</p>
 				) : null}
 				{status.kind === "applied" ? (
 					<p className="settings-ok" role="status">
-						Saved. It works right away.
+						Guardado. El atajo ya funciona.
 					</p>
 				) : null}
 				{status.kind === "failed" ? (
@@ -197,7 +197,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 					</p>
 				) : null}
 				<p className="settings-hint muted">
-					Use at least one modifier key ({mac ? "⌘ ⌥ ⌃ ⇧" : "Super, Alt, Ctrl, Shift"}), or a function key.
+					Usa al menos un modificador ({mac ? "⌘ ⌥ ⌃ ⇧" : "Super, Alt, Ctrl, Shift"}) o una tecla de función.
 				</p>
 				<button
 					type="button"
@@ -206,7 +206,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 					disabled={!info || info.shortcut === info.default || applying || recording}
 					onClick={() => info && apply(info.default)}
 				>
-					Reset to default
+					Restablecer el atajo
 				</button>
 			</section>
 
@@ -217,12 +217,12 @@ export function SettingsPanel({ close }: { close: () => void }) {
 			</section>
 
 			<section className="provider-section" aria-labelledby="settings-opacity">
-				<h3 id="settings-opacity">Window opacity</h3>
-				<p className="muted">How much the panel covers the desktop behind it.</p>
+				<h3 id="settings-opacity">Opacidad de la ventana</h3>
+				<p className="muted">Regula cuánto se ve el escritorio detrás del panel.</p>
 				<label className="shortcut-row">
 					<input
 						type="range"
-						aria-label="Window opacity"
+						aria-label="Opacidad de la ventana"
 						min={OPACITY_MIN}
 						max={OPACITY_MAX}
 						step={5}
@@ -242,14 +242,14 @@ export function SettingsPanel({ close }: { close: () => void }) {
 				aria-labelledby="settings-voice"
 				hidden={systemVoices.length === 0}
 			>
-				<h3 id="settings-voice">Spoken replies voice</h3>
+				<h3 id="settings-voice">Voz de las respuestas</h3>
 				<p className="muted">
-					The voice that reads replies aloud. Natural voices sound less robotic; Automatic picks one for the
-					reply's language.
+					La voz que lee las respuestas en alto. La opción Automática elige una según el idioma de la
+					respuesta.
 				</p>
 				<div className="shortcut-row">
 					<select
-						aria-label="Spoken replies voice"
+						aria-label="Voz de las respuestas"
 						value={voiceName}
 						onChange={(event) => {
 							setVoiceName(event.target.value);
@@ -257,7 +257,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 							tryVoice(event.target.value);
 						}}
 					>
-						<option value="">Automatic</option>
+						<option value="">Automática</option>
 						{systemVoices.map((v) => (
 							<option key={v.name} value={v.name}>
 								{v.name} ({v.lang})
@@ -265,20 +265,19 @@ export function SettingsPanel({ close }: { close: () => void }) {
 						))}
 					</select>
 					<button type="button" disabled={!voiceName} onClick={() => tryVoice(voiceName)}>
-						Try
+						Probar
 					</button>
 				</div>
 			</section>
 
 			<section className="provider-section" aria-labelledby="settings-memory">
-				<h3 id="settings-memory">Memory</h3>
+				<h3 id="settings-memory">Memoria</h3>
 				<p className="muted">
-					Turn this on to give the assistant a memory of its own instead of yours: it starts empty and never
-					reads or writes your Engram.
+					La memoria privada empieza vacía y el asistente la guarda por separado de tu Engram.
 				</p>
 				{memoryFailed ? (
 					<p className="settings-error" role="alert">
-						Nexo Dot could not read the memory setting.
+						Nexo Dot no pudo leer el ajuste de memoria.
 					</p>
 				) : null}
 				{memoryInvalid ? (
@@ -289,10 +288,10 @@ export function SettingsPanel({ close }: { close: () => void }) {
 						</p>
 						<div className="shortcut-row">
 							<button type="button" disabled={memoryApplying} onClick={() => applyMemory("shared")}>
-								Use shared memory
+								Usar la memoria compartida
 							</button>
 							<button type="button" disabled={memoryApplying} onClick={() => applyMemory("private")}>
-								Use private memory
+								Usar una memoria privada
 							</button>
 						</div>
 					</>
@@ -306,7 +305,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 							disabled={memory === undefined || memoryApplying}
 							onChange={(event) => applyMemory(event.target.checked ? "private" : "shared")}
 						/>
-						<span>Private memory</span>
+						<span>Memoria privada</span>
 					</label>
 				)}
 				{memoryReason ? (
@@ -317,12 +316,12 @@ export function SettingsPanel({ close }: { close: () => void }) {
 			</section>
 
 			<section className="provider-section" aria-labelledby="settings-voice-language" hidden={isWindows()}>
-				<h3 id="settings-voice-language">Voice language</h3>
+				<h3 id="settings-voice-language">Idioma de voz</h3>
 				<p className="muted">
-					The language macOS speech listens in. The local voice model detects it by itself.
+					Idioma del dictado de macOS. El modelo de voz local lo detecta automáticamente.
 				</p>
 				<select
-					aria-label="Voice language"
+					aria-label="Idioma de voz"
 					value={language}
 					onChange={(event) => {
 						setLanguage(event.target.value);

@@ -104,7 +104,7 @@ export function MessageList({
 							<div className="message-body message-plain">{message.text}</div>
 						) : null}
 						{message.attachments && message.attachments.length > 0 ? (
-							<ul className="message-attachments" aria-label="Attached files">
+							<ul className="message-attachments" aria-label="Archivos adjuntos">
 								{message.attachments.map((file, i) => (
 									// biome-ignore lint/suspicious/noArrayIndexKey: two files may share a name across folders
 									<li key={i} className="attachment-chip">
@@ -151,8 +151,8 @@ export function MessageList({
 					</article>
 					{index === lastEarlier ? (
 						<div className="earlier-divider">
-							<hr aria-label="Earlier messages" />
-							<span aria-hidden="true">Earlier messages</span>
+							<hr aria-label="Mensajes anteriores" />
+							<span aria-hidden="true">Mensajes anteriores</span>
 							<span className="earlier-line" />
 						</div>
 					) : null}
@@ -163,7 +163,7 @@ export function MessageList({
 					// biome-ignore lint/suspicious/noArrayIndexKey: the same text can be queued twice
 					key={`${i}-${text}`}
 					className="message message-user message-queued"
-					aria-label="Queued message"
+					aria-label="Mensaje en cola"
 				>
 					<span className="queued-label">Queued</span>
 					<div className="message-body message-plain">{text}</div>

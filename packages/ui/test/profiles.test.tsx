@@ -107,7 +107,7 @@ describe("profiles state", () => {
 describe("ProfilesPanel", () => {
 	it("lists profiles, marks the one in use, and switches with Use", async () => {
 		const { send } = panel();
-		expect(within(item("quick")).getByText("In use")).toBeInTheDocument();
+		expect(within(item("quick")).getByText("En uso")).toBeInTheDocument();
 		expect(within(item("quick")).queryByRole("button", { name: "Use" })).toBeNull();
 		expect(within(item("quick")).getByRole("button", { name: "Delete" })).toBeDisabled();
 		expect(within(item("deep")).getByText("Main assistant: Fake Model · High")).toBeInTheDocument();
@@ -151,8 +151,8 @@ describe("ProfilesPanel", () => {
 
 	it("creates a new profile only with a valid, unused name", async () => {
 		const { send } = panel();
-		await userEvent.click(screen.getByRole("button", { name: "New profile" }));
-		const name = screen.getByRole("textbox", { name: "Profile name" });
+		await userEvent.click(screen.getByRole("button", { name: "Nuevo perfil" }));
+		const name = screen.getByRole("textbox", { name: "Nombre del perfil" });
 		const save = screen.getByRole("button", { name: "Save" });
 		expect(save).toBeDisabled();
 		await userEvent.type(name, "has space");
@@ -193,13 +193,13 @@ describe("ProfilesPanel", () => {
 	it("asks before deleting", async () => {
 		const { send } = panel();
 		await userEvent.click(within(item("deep")).getByRole("button", { name: "Delete" }));
-		const confirm = screen.getByRole("alertdialog", { name: "Delete profile" });
+		const confirm = screen.getByRole("alertdialog", { name: "Eliminar perfil" });
 		expect(confirm).toHaveTextContent("Delete “deep”? This cannot be undone.");
 		await userEvent.click(within(confirm).getByRole("button", { name: "Keep it" }));
 		expect(send).not.toHaveBeenCalled();
 		await userEvent.click(within(item("deep")).getByRole("button", { name: "Delete" }));
 		await userEvent.click(
-			within(screen.getByRole("alertdialog", { name: "Delete profile" })).getByRole("button", {
+			within(screen.getByRole("alertdialog", { name: "Eliminar perfil" })).getByRole("button", {
 				name: "Delete",
 			}),
 		);
@@ -208,7 +208,7 @@ describe("ProfilesPanel", () => {
 
 	it("saves the current setup under a new name", async () => {
 		const { send } = panel();
-		await userEvent.click(screen.getByRole("button", { name: "Save my current setup" }));
+		await userEvent.click(screen.getByRole("button", { name: "Guardar mi configuración actual" }));
 		await userEvent.type(screen.getByRole("textbox", { name: "Name for your current setup" }), "today");
 		await userEvent.click(screen.getByRole("button", { name: "Save" }));
 		expect(send).toHaveBeenCalledWith({ type: "profile_save_current", name: "today" });
@@ -243,7 +243,7 @@ describe("ProfilesPanel", () => {
 
 	it("closes", async () => {
 		const { dispatch } = panel();
-		await userEvent.click(screen.getByRole("button", { name: "Close profiles" }));
+		await userEvent.click(screen.getByRole("button", { name: "Cerrar perfiles" }));
 		expect(dispatch).toHaveBeenCalledWith({ type: "profiles", open: false });
 	});
 });
@@ -253,7 +253,7 @@ describe("ChatSurface profiles", () => {
 		const send = vi.fn();
 		const dispatch = vi.fn();
 		render(<ChatSurface variant="web" state={base()} send={send} dismiss={vi.fn()} dispatch={dispatch} />);
-		await userEvent.click(screen.getByRole("button", { name: "Profiles" }));
+		await userEvent.click(screen.getByRole("button", { name: "Perfiles" }));
 		expect(send).toHaveBeenCalledWith({ type: "profiles_list" });
 		expect(dispatch).toHaveBeenCalledWith({ type: "profiles", open: true });
 	});
@@ -264,7 +264,7 @@ describe("ChatSurface profiles", () => {
 			open: true,
 		});
 		render(<ChatSurface variant="web" state={state} send={vi.fn()} dismiss={vi.fn()} />);
-		expect(screen.getByRole("region", { name: "Profiles" })).toBeInTheDocument();
+		expect(screen.getByRole("region", { name: "Perfiles" })).toBeInTheDocument();
 		expect(screen.getByText("earlier question")).not.toBeVisible();
 	});
 });

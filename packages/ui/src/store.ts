@@ -517,7 +517,7 @@ function stopStreaming(message: ChatMessage): ChatMessage {
 
 /** Conversation title for the header. */
 export function activeTitle(state: DotState): string {
-	return state.conversations.find((c) => c.id === state.conversationId)?.title ?? "New conversation";
+	return state.conversations.find((c) => c.id === state.conversationId)?.title ?? "Nueva conversación";
 }
 
 export function isBusy(state: AgentState): boolean {
