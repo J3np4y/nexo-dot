@@ -48,11 +48,11 @@ test("answers a question card", async ({ page }) => {
 test("starts a new conversation and reopens the previous one", async ({ page }) => {
 	await open(page, WITH_CONVERSATIONS);
 	await page.getByRole("button", { name: "Nueva conversación" }).click();
-	await expect(page.getByText("Hi! What can I do for you?")).toBeVisible();
+	await expect(page.getByText("¡Hola! ¿Qué puedo hacer por ti?")).toBeVisible();
 	await say(page, "plan my trip");
 	await expect(page.locator(".message-assistant").last()).toHaveText("Echo: plan my trip");
 	await page.getByRole("button", { name: "Nueva conversación" }).click();
-	await expect(page.getByText("Hi! What can I do for you?")).toBeVisible();
+	await expect(page.getByText("¡Hola! ¿Qué puedo hacer por ti?")).toBeVisible();
 	await page.getByRole("button", { name: "Conversaciones" }).click();
 	await page
 		.getByRole("navigation", { name: "Conversaciones anteriores" })
@@ -93,11 +93,11 @@ test("asks before leaving a running answer, then opens the other conversation wi
 }) => {
 	await open(page, WITH_CONVERSATIONS);
 	await page.getByRole("button", { name: "Nueva conversación" }).click();
-	await expect(page.getByText("Hi! What can I do for you?")).toBeVisible();
+	await expect(page.getByText("¡Hola! ¿Qué puedo hacer por ti?")).toBeVisible();
 	await say(page, "first chat");
 	await expect(page.locator(".message-assistant").last()).toHaveText("Echo: first chat");
 	await page.getByRole("button", { name: "Nueva conversación" }).click();
-	await expect(page.getByText("Hi! What can I do for you?")).toBeVisible();
+	await expect(page.getByText("¡Hola! ¿Qué puedo hacer por ti?")).toBeVisible();
 	await say(page, "hang");
 	await expect(page.getByRole("button", { name: "Detener" })).toBeVisible();
 
