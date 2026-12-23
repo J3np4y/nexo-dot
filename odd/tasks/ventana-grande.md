@@ -1,0 +1,18 @@
+# Ventana grande, textos en español y sin "Abrir diario"
+
+Rama `feat/ventana-grande`; un solo PR, sin fusionar (publica la app). Tests: `pnpm test` (Vitest).
+
+## Specs
+- S1. Traducir los textos visibles en inglés ("Hi! What can I do for you?", `Delete "…"?`, resto). Solo la cadena. No se tocan las instrucciones del modelo.
+- S2. Quitar "Abrir diario" (interfaz, estilos, pruebas y código nativo propio). No se toca el diario de Core, el de Deck ni sus datos.
+- S3. "al maximizar la ventana de Dot, se convirtiera en un chat parecido a este que tiene Claude, donde las conversaciones aparezcan en la parte izquierda y pueda navegar entre ellas y el chat en el centro". Columna plegable con "Nueva conversación" y la lista, la activa marcada, visible al ampliar; chat centrado; el panel pequeño no cambia; se conserva el aviso de detener la respuesta.
+- S4. Sin conflictos al actualizar: lo nuevo en archivos propios; en archivos de `upstream/main`, máximo unas 10 líneas de enganche (textos y líneas propias retiradas no cuentan). No tocar `gentle-pi`, `packages/daemon`, `model-health.ts`, `auth.ts`, `apps-service.ts`.
+
+## Tasks
+- T1 (S2) inline
+- T2 (S3) inline
+- T3 (S1) inline
+- T4 (S4) comprobación: copia de desarrollo, simulación de actualización, PR
+
+## Log
+- L1. Encargo de la sesión «Coordinación Nexo» con la condición de Óscar: "No quiero que se creen conflictos con Dot el dia que toque actualizarlo".

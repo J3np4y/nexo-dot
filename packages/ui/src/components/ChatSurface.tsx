@@ -14,6 +14,7 @@ import { Composer } from "./Composer.tsx";
 import { ComputerBanner, type ComputerControls } from "./Computer.tsx";
 import { ConnectorDraftCard } from "./ConnectorDraftCard.tsx";
 import { ConnectorsPanel } from "./ConnectorsPanel.tsx";
+import { ConversationSidebar } from "./ConversationSidebar.tsx";
 import {
 	AccountsIcon,
 	CollapseIcon,
@@ -38,7 +39,6 @@ import { SettingsPanel } from "./SettingsPanel.tsx";
 import { newRequestId, type Send } from "./types.ts";
 
 interface ChatSurfaceProps {
-	journal?: import("react").ReactNode;
 	variant: "web" | "panel";
 	state: DotState;
 	send: Send;
@@ -73,7 +73,7 @@ function statusText(state: DotState): string | undefined {
 		return "La clave de acceso ya no es válida. Vuelve a abrir la página desde el menú de Nexo Dot.";
 	}
 	if (state.connection === "closed") return "Reconectando con el asistente…";
-	if (state.connection === "connecting") return "Connecting…";
+	if (state.connection === "connecting") return "Conectando…";
 	if (state.agentState === "restarting") return "Reiniciando el asistente…";
 	if (state.agentState === "starting") return "Iniciando el asistente…";
 	return undefined;
@@ -94,7 +94,6 @@ export function ChatSurface({
 	panelWindow,
 	upload,
 	settings,
-	journal,
 }: ChatSurfaceProps) {
 	const [showSettings, setShowSettings] = useState(false);
 	/** A connector change waiting for the web PIN (S25.8). */
@@ -182,6 +181,7 @@ export function ChatSurface({
 			{...dropHandlers}
 		>
 			<FondoAnimado />
+			<ConversationSidebar {...{ state, send, ready, switchTo, panelWindow }} />
 			<div className={`chat-top${showConversations ? " chat-top-pinned" : ""}`}>
 				<header className="chat-header" data-tauri-drag-region={variant === "panel" ? "" : undefined}>
 					<span className={`state-dot state-${state.agentState}`} aria-hidden="true" />
@@ -268,7 +268,6 @@ export function ChatSurface({
 							) : null}
 						</div>
 					</div>
-					{journal}
 					{panelWindow ? <FullscreenButton controls={panelWindow} /> : null}
 					{onHide ? (
 						<button type="button" className="icon" aria-label="Ocultar" title="Ocultar" onClick={onHide}>
@@ -328,7 +327,7 @@ export function ChatSurface({
 								title="Eliminar conversación"
 								disabled={!ready}
 								onClick={() => {
-									if (window.confirm(`Delete "${conversation.title}"?`)) {
+									if (window.confirm(`¿Eliminar «${conversation.title}»?`)) {
 										send({ type: "delete_conversation", conversationId: conversation.id });
 									}
 								}}
@@ -454,7 +453,7 @@ export function ChatSurface({
 								// Nothing was sent: a sign-in that was starting stops, as when the app declines.
 								dispatch({
 									type: "server",
-									message: { type: "error", code: "declined", message: "Nothing was changed.", seq: 0 },
+									message: { type: "error", code: "declined", message: "No se ha cambiado nada.", seq: 0 },
 								});
 							}}
 						>

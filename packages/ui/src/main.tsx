@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import "./styles.css";
+import "./ventana-grande.css";
 import { almacen } from "./almacen-temas.ts";
 
 // El tema se aplica antes de pintar, para que no se vea un parpadeo de colores. El cristal
