@@ -9,7 +9,7 @@ describe("PairedApps", () => {
 		const revoke = vi.fn();
 		render(<PairedApps apps={["hydra", "wave"]} revoke={revoke} />);
 		expect(screen.getByText("Nexo hydra")).toBeTruthy();
-		await userEvent.click(screen.getByRole("button", { name: "Revoke Nexo wave" }));
+		await userEvent.click(screen.getByRole("button", { name: "Revocar Nexo wave" }));
 		expect(revoke).toHaveBeenCalledWith("wave");
 	});
 

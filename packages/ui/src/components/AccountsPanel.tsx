@@ -28,13 +28,13 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 	const providerName = (id: string) => auth.providers?.find((p) => p.id === id)?.name ?? id;
 
 	return (
-		<section className="accounts" aria-label="Cuentas">
+		<section className="accounts" aria-label="Accounts">
 			<header className="accounts-header">
-				<h2>Cuentas</h2>
+				<h2>Accounts</h2>
 				<button
 					type="button"
 					className="icon"
-					aria-label="Cerrar cuentas"
+					aria-label="Close accounts"
 					onClick={() => dispatch({ type: "accounts", open: false })}
 				>
 					×
@@ -46,7 +46,7 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 
 			{flow ? (
 				<div className="auth-flow">
-					<p className="auth-flow-title">Iniciando sesión en {providerName(flow.providerId)}</p>
+					<p className="auth-flow-title">Signing in to {providerName(flow.providerId)}</p>
 					{flow.events.map((event, i) => (
 						// biome-ignore lint/suspicious/noArrayIndexKey: events are append-only and never reordered
 						<FlowEvent key={`${event.kind}-${i}`} event={event} openUrl={openUrl} />
@@ -66,7 +66,7 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 								type="button"
 								onClick={() => send({ type: "auth_reply", flowId: flow.flowId ?? "", cancelled: true })}
 							>
-								Cancelar
+								Cancel
 							</button>
 						) : null}
 						{flow.done ? (
@@ -78,7 +78,7 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 									dispatch({ type: "accounts", open: true });
 								}}
 							>
-								Volver a las cuentas
+								Back to accounts
 							</button>
 						) : null}
 					</div>
@@ -111,14 +111,12 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 					) : null}
 					<div className="method-choices">
 						<button type="button" className="method-choice" onClick={() => setMethod("oauth")}>
-							<b>Usar una suscripción</b>
-							<span>
-								Inicia sesión con una suscripción que ya tengas, como ChatGPT, GitHub Copilot o Grok.
-							</span>
+							<b>Use a subscription</b>
+							<span>Sign in with a plan you already pay for, like ChatGPT, GitHub Copilot, or Grok.</span>
 						</button>
 						<button type="button" className="method-choice" onClick={() => setMethod("api_key")}>
-							<b>Usar una clave de API</b>
-							<span>Pega una clave del sitio del proveedor. Funciona con todos los servicios.</span>
+							<b>Use an API key</b>
+							<span>Paste a key from the provider's website. Works with every service.</span>
 						</button>
 					</div>
 				</>
@@ -137,14 +135,14 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 					<input
 						type="search"
 						className="accounts-search"
-						aria-label="Buscar proveedores"
-						placeholder="Buscar proveedores"
+						aria-label="Search providers"
+						placeholder="Search providers"
 						value={filter}
 						onChange={(event) => setFilter(event.target.value)}
 					/>
 					{method === "oauth" ? (
 						<ProviderSection
-							title="Usar una suscripción"
+							title="Use a subscription"
 							hint="Sign in with a plan you already pay for."
 							providers={providers.filter((p) => p.methods.includes("oauth"))}
 							label={(p) => p.name}
@@ -163,7 +161,7 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 						/>
 					) : (
 						<ProviderSection
-							title="Usar una clave de API"
+							title="Use an API key"
 							hint="Paste the key from the provider's website."
 							providers={providers.filter((p) => p.methods.includes("api_key"))}
 							label={(p) => p.name}
@@ -173,7 +171,7 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 									aria-label={`Use an API key for ${p.name}`}
 									onClick={() => login(p, "api_key")}
 								>
-									Usar una clave de API
+									Use an API key
 								</button>
 							)}
 							send={send}
@@ -244,10 +242,10 @@ export function FlowEvent({ event, openUrl }: { event: AuthEvent; openUrl: (url:
 		case "device_code":
 			return (
 				<div className="auth-step">
-					<p>Abre la página e introduce este código:</p>
+					<p>Open the page below and enter this code:</p>
 					<code className="device-code">{event.userCode}</code>
 					<button type="button" className="primary" onClick={() => openUrl(event.verificationUri)}>
-						Abrir la página
+						Open the page
 					</button>
 				</div>
 			);
@@ -301,7 +299,7 @@ export function FlowPrompt({ prompt, send }: { prompt: AuthPrompt; send: Send })
 				/>
 			</label>
 			<button type="submit" className="primary" disabled={!value.trim()}>
-				Continuar
+				Continue
 			</button>
 			{prompt.optional ? (
 				<button type="button" onClick={() => answer("")}>

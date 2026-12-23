@@ -50,9 +50,8 @@ function ComposerWith({ upload, send, voice }: { upload: Uploader; send: Send; v
 	return <Composer busy={false} disabled={false} send={send} attachments={attachments} voice={voice} />;
 }
 
-const attachInput = () => screen.getByLabelText("Adjuntar archivos") as HTMLInputElement;
-const chips = () =>
-	within(screen.getByRole("list", { name: "Archivos para enviar" })).queryAllByRole("listitem");
+const attachInput = () => screen.getByLabelText("Attach files") as HTMLInputElement;
+const chips = () => within(screen.getByRole("list", { name: "Files to send" })).queryAllByRole("listitem");
 
 describe("attaching files in the composer", () => {
 	it("adds chosen files as chips with name and size, and removes one", async () => {
@@ -76,7 +75,7 @@ describe("attaching files in the composer", () => {
 		const send = vi.fn<(m: ClientMessage) => void>();
 		render(<ComposerWith upload={upload} send={send} />);
 		await userEvent.upload(attachInput(), [file("a.txt"), file("b.txt")]);
-		await userEvent.type(screen.getByRole("textbox", { name: "Mensaje" }), "read these{Enter}");
+		await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "read these{Enter}");
 		await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 		expect(upload.mock.calls.map(([f, o]) => [f.name, o.uploadId])).toEqual([
 			["a.txt", undefined],
@@ -90,8 +89,8 @@ describe("attaching files in the composer", () => {
 				{ uploadId: "u_first0000000000000", name: "b.txt" },
 			],
 		});
-		expect(screen.queryByRole("list", { name: "Archivos para enviar" })).toBeNull();
-		expect(screen.getByRole("textbox", { name: "Mensaje" })).toHaveValue("");
+		expect(screen.queryByRole("list", { name: "Files to send" })).toBeNull();
+		expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
 	});
 
 	it("preserves the next draft and pasted attachment during a delayed upload", async () => {
@@ -119,7 +118,7 @@ describe("attaching files in the composer", () => {
 		};
 		const view = render(<ComposerWith upload={upload} send={send} voice={voice} />);
 		await userEvent.upload(attachInput(), first);
-		const box = screen.getByRole("textbox", { name: "Mensaje" });
+		const box = screen.getByRole("textbox", { name: "Message" });
 		await userEvent.type(box, "first message{Enter}");
 		await userEvent.type(box, "next message{Enter}");
 		fireEvent.paste(box, {
@@ -154,7 +153,7 @@ describe("attaching files in the composer", () => {
 		const send = vi.fn<Send>();
 		render(<ComposerWith upload={upload} send={send} />);
 		await userEvent.upload(attachInput(), file("first.txt"));
-		const box = screen.getByRole("textbox", { name: "Mensaje" });
+		const box = screen.getByRole("textbox", { name: "Message" });
 		await userEvent.type(box, "first message{Enter}");
 		await userEvent.type(box, "next message");
 		fireEvent.paste(box, {
@@ -165,7 +164,7 @@ describe("attaching files in the composer", () => {
 		expect(send).not.toHaveBeenCalled();
 		expect(box).toHaveValue("first message\nnext message");
 		expect(chips()).toHaveLength(2);
-		await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
 		expect(send).toHaveBeenCalledTimes(1);
 		expect(send.mock.calls[0]?.[0]).toMatchObject({
 			text: "first message\nnext message",
@@ -178,41 +177,41 @@ describe("attaching files in the composer", () => {
 		const send = vi.fn<(m: ClientMessage) => boolean>(() => false);
 		render(<ComposerWith upload={upload} send={send} />);
 		await userEvent.upload(attachInput(), [file("a.txt")]);
-		const box = screen.getByRole("textbox", { name: "Mensaje" });
+		const box = screen.getByRole("textbox", { name: "Message" });
 		await userEvent.type(box, "read this{Enter}");
 		await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 		expect(box).toHaveValue("read this");
 		expect(chips().map((c) => c.textContent)).toEqual([expect.stringContaining("a.txt")]);
-		expect(screen.getByRole("alert", { name: "Sin enviar" })).toHaveTextContent("Sin conexión");
+		expect(screen.getByRole("alert", { name: "Not sent" })).toHaveTextContent("Not connected");
 
 		// Sending again reuses the uploaded file and clears once the message goes out.
 		send.mockReturnValue(true);
-		await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
 		await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
 		expect(upload).toHaveBeenCalledTimes(1);
 		expect(send.mock.calls[1]?.[0]).toMatchObject({ text: "read this", attachments: [{ name: "a.txt" }] });
 		expect(box).toHaveValue("");
-		expect(screen.queryByRole("list", { name: "Archivos para enviar" })).toBeNull();
-		expect(screen.queryByRole("alert", { name: "Sin enviar" })).toBeNull();
+		expect(screen.queryByRole("list", { name: "Files to send" })).toBeNull();
+		expect(screen.queryByRole("alert", { name: "Not sent" })).toBeNull();
 	});
 
 	it("a sent message still clears the composer", async () => {
 		const send = vi.fn<(m: ClientMessage) => boolean>(() => true);
 		render(<ComposerWith upload={instantUploader()} send={send} />);
 		await userEvent.upload(attachInput(), [file("a.txt")]);
-		const box = screen.getByRole("textbox", { name: "Mensaje" });
+		const box = screen.getByRole("textbox", { name: "Message" });
 		await userEvent.type(box, "read this{Enter}");
 		await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 		expect(box).toHaveValue("");
-		expect(screen.queryByRole("list", { name: "Archivos para enviar" })).toBeNull();
-		expect(screen.queryByRole("alert", { name: "Sin enviar" })).toBeNull();
+		expect(screen.queryByRole("list", { name: "Files to send" })).toBeNull();
+		expect(screen.queryByRole("alert", { name: "Not sent" })).toBeNull();
 	});
 
 	it("sends files without text", async () => {
 		const send = vi.fn<(m: ClientMessage) => void>();
 		render(<ComposerWith upload={instantUploader()} send={send} />);
 		await userEvent.upload(attachInput(), [file("a.txt")]);
-		await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
 		await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 		expect(send.mock.calls[0]?.[0]).toMatchObject({ type: "send", text: "" });
 	});
@@ -229,10 +228,10 @@ describe("attaching files in the composer", () => {
 		const send = vi.fn();
 		render(<ComposerWith upload={upload} send={send} />);
 		await userEvent.upload(attachInput(), [file("a.txt")]);
-		await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
 		const bar = await screen.findByRole("progressbar", { name: "Uploading a.txt" });
 		expect(bar).toHaveAttribute("value", "0.5");
-		expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled();
+		expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 		await act(async () => finish(uploaded(file("a.txt"))));
 		await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 	});
@@ -244,11 +243,11 @@ describe("attaching files in the composer", () => {
 		const send = vi.fn();
 		render(<ComposerWith upload={upload} send={send} />);
 		await userEvent.upload(attachInput(), [file("a.txt")]);
-		await userEvent.type(screen.getByRole("textbox", { name: "Mensaje" }), "hi{Enter}");
+		await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "hi{Enter}");
 		const chip = chips()[0] as HTMLElement;
 		expect(await within(chip).findByRole("alert")).toHaveTextContent("too large");
 		expect(send).not.toHaveBeenCalled();
-		expect(screen.getByRole("textbox", { name: "Mensaje" })).toHaveValue("hi");
+		expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("hi");
 	});
 
 	it("refuses files over the limits before uploading, with a reason on the chip", async () => {
@@ -256,7 +255,7 @@ describe("attaching files in the composer", () => {
 		const first = render(<ComposerWith upload={upload} send={vi.fn()} />);
 		await userEvent.upload(attachInput(), [file("huge.bin", 26 * 1024 * 1024)]);
 		expect(within(chips()[0] as HTMLElement).getByRole("alert")).toHaveTextContent(/25 MB/);
-		expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled();
+		expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 		first.unmount();
 
 		render(<ComposerWith upload={upload} send={vi.fn()} />);
@@ -273,7 +272,7 @@ describe("attaching files in the composer", () => {
 
 	it("adds a pasted image and leaves pasted text alone", async () => {
 		render(<ComposerWith upload={instantUploader()} send={vi.fn()} />);
-		const box = screen.getByRole("textbox", { name: "Mensaje" });
+		const box = screen.getByRole("textbox", { name: "Message" });
 		fireEvent.paste(box, {
 			clipboardData: { files: [file("image.png", 10, "image/png")], types: ["Files"] },
 		});
@@ -285,8 +284,8 @@ describe("attaching files in the composer", () => {
 	it("has no attach button without an uploader, and a plain send is unchanged", async () => {
 		const send = vi.fn();
 		render(<Composer busy={false} disabled={false} send={send} />);
-		expect(screen.queryByLabelText("Adjuntar archivos")).toBeNull();
-		await userEvent.type(screen.getByRole("textbox", { name: "Mensaje" }), "hello{Enter}");
+		expect(screen.queryByLabelText("Attach files")).toBeNull();
+		await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "hello{Enter}");
 		expect(send).toHaveBeenCalledWith({ type: "send", text: "hello", requestId: expect.any(String) });
 	});
 });
@@ -320,7 +319,7 @@ describe("sent messages with files", () => {
 		});
 		expect(s.messages[0]?.attachments).toEqual([{ name: "report.pdf", size: 2048, mime: "application/pdf" }]);
 		render(<MessageList messages={s.messages} />);
-		const list = screen.getByRole("list", { name: "Archivos adjuntos" });
+		const list = screen.getByRole("list", { name: "Attached files" });
 		expect(within(list).getByRole("listitem")).toHaveTextContent("report.pdf");
 		expect(within(list).getByRole("listitem")).toHaveTextContent("2 KB");
 	});

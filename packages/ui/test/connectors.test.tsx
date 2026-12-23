@@ -154,7 +154,7 @@ describe("ConnectorsPanel", () => {
 		expect(screen.getByText("Setting up Discord")).toBeInTheDocument();
 		expect(screen.getByText("Preparing Discord…")).toBeInTheDocument();
 		expect(screen.queryByText("Connected to Discord.")).not.toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Cancelar" })).toBeEnabled();
+		expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
 	});
 
 	it("shows each connector with its status, what it can do, and the actions that apply", async () => {
@@ -228,8 +228,8 @@ describe("ConnectorsPanel", () => {
 		await user.click(screen.getByRole("button", { name: "Open the sign-in page" }));
 		expect(openUrl).toHaveBeenCalledWith("https://auth.example.com/a");
 		await user.type(screen.getByLabelText("Paste the address"), "http://127.0.0.1:1/callback?code=c");
-		await user.click(screen.getByRole("button", { name: "Continuar" }));
-		await user.click(screen.getByRole("button", { name: "Cancelar" }));
+		await user.click(screen.getByRole("button", { name: "Continue" }));
+		await user.click(screen.getByRole("button", { name: "Cancel" }));
 		expect(send.mock.calls.map(([m]) => m)).toEqual([
 			{ type: "auth_reply", flowId: "connector-9", value: "http://127.0.0.1:1/callback?code=c" },
 			{ type: "auth_reply", flowId: "connector-9", cancelled: true },
@@ -242,7 +242,7 @@ describe("ConnectorsPanel", () => {
 		s = apply(s, { type: "auth_done", flowId: "connector-2", providerId: "notion", ok: true });
 		panel(s);
 		expect(screen.getByRole("status")).toHaveTextContent("Connected to Notion.");
-		expect(screen.getByRole("button", { name: "Volver a los conectores" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Back to connectors" })).toBeInTheDocument();
 	});
 });
 
@@ -264,15 +264,15 @@ describe("Connectors in the panel", () => {
 	it("opens from a header icon with a name and tooltip, and typing closes it", async () => {
 		const send = vi.fn();
 		render(<Harness initial={apply(ready, { type: "connectors", connectors: list })} send={send} />);
-		const button = screen.getByRole("button", { name: "Conectores" });
-		expect(button).toHaveAttribute("title", "Conectores");
+		const button = screen.getByRole("button", { name: "Connectors" });
+		expect(button).toHaveAttribute("title", "Connectors");
 		expect(button.querySelectorAll("svg")).toHaveLength(1);
 		const user = userEvent.setup();
 		await user.click(button);
 		expect(send).toHaveBeenCalledWith({ type: "connectors_list" });
-		expect(screen.getByRole("region", { name: "Conectores" })).toBeInTheDocument();
-		await user.type(screen.getByRole("textbox", { name: "Mensaje" }), "h");
-		expect(screen.queryByRole("region", { name: "Conectores" })).toBeNull();
+		expect(screen.getByRole("region", { name: "Connectors" })).toBeInTheDocument();
+		await user.type(screen.getByRole("textbox", { name: "Message" }), "h");
+		expect(screen.queryByRole("region", { name: "Connectors" })).toBeNull();
 	});
 
 	it("keeps a sign-in that waits for a pasted address while the user types", async () => {
@@ -283,8 +283,8 @@ describe("Connectors in the panel", () => {
 			prompt: { flowId: "connector-3", kind: "manual_code", message: "Paste" },
 		});
 		render(<Harness initial={s} send={vi.fn()} />);
-		await userEvent.setup().type(screen.getByRole("textbox", { name: "Mensaje" }), "h");
-		expect(screen.getByRole("region", { name: "Conectores" })).toBeInTheDocument();
+		await userEvent.setup().type(screen.getByRole("textbox", { name: "Message" }), "h");
+		expect(screen.getByRole("region", { name: "Connectors" })).toBeInTheDocument();
 	});
 });
 

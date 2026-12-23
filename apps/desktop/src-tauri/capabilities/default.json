@@ -15,8 +15,6 @@
 				"allow-hide-panel",
 				"allow-set-dot-state",
 				"allow-set-panel-fullscreen",
-				"allow-journal-listar",
-				"allow-journal-abrir",
 				"allow-computer-endpoint",
 				"allow-computer-permissions",
 				"allow-computer-request-permission",

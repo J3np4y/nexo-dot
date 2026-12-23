@@ -57,13 +57,13 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 	const back = () => setMode({ kind: "list" });
 
 	return (
-		<section className="profiles" aria-label="Perfiles">
+		<section className="profiles" aria-label="Profiles">
 			<header className="profiles-header">
-				<h2>Perfiles</h2>
+				<h2>Profiles</h2>
 				<button
 					type="button"
 					className="icon"
-					aria-label="Cerrar perfiles"
+					aria-label="Close profiles"
 					onClick={() => dispatch({ type: "profiles", open: false })}
 				>
 					×
@@ -111,7 +111,7 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 						/>
 					) : null}
 					{profiles.list === undefined ? <p className="muted">Loading…</p> : null}
-					{profiles.list?.length === 0 ? <p className="muted">Todavía no hay perfiles.</p> : null}
+					{profiles.list?.length === 0 ? <p className="muted">No profiles yet.</p> : null}
 					<ul className="profile-list">
 						{list.map((profile) => {
 							const inUse = profile.name === profiles.active;
@@ -120,11 +120,11 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 								<li key={profile.name} className={inUse ? "in-use" : undefined}>
 									<div className="profile-name">
 										<b>{profile.name}</b>
-										{inUse ? <span className="chip ok">En uso</span> : null}
+										{inUse ? <span className="chip ok">In use</span> : null}
 									</div>
 									<p className="profile-summary">{summary(profile, profiles.roles, profiles.models)}</p>
 									{deleting ? (
-										<div className="profile-confirm" role="alertdialog" aria-label="Eliminar perfil">
+										<div className="profile-confirm" role="alertdialog" aria-label="Delete profile">
 											<p>{`Delete “${profile.name}”? This cannot be undone.`}</p>
 											<button
 												type="button"
@@ -183,10 +183,10 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 					</ul>
 					<div className="profiles-footer">
 						<button type="button" className="primary" onClick={() => setMode({ kind: "edit" })}>
-							Nuevo perfil
+							New profile
 						</button>
 						<button type="button" onClick={() => setMode({ kind: "name", action: "save_current" })}>
-							Guardar mi configuración actual
+							Save my current setup
 						</button>
 						{profiles.importable ? (
 							<button type="button" onClick={() => send({ type: "profile_import" })}>
@@ -259,7 +259,7 @@ function ProfileEditor({
 	return (
 		<form
 			className="profile-editor"
-			aria-label={profile ? `Edit ${profile.name}` : "Nuevo perfil"}
+			aria-label={profile ? `Edit ${profile.name}` : "New profile"}
 			onSubmit={submit}
 		>
 			{profile ? (
@@ -269,7 +269,7 @@ function ProfileEditor({
 					<span>Name</span>
 					<input
 						type="text"
-						aria-label="Nombre del perfil"
+						aria-label="Profile name"
 						autoComplete="off"
 						placeholder="for example deep-work"
 						value={name}
@@ -327,7 +327,7 @@ function ProfileEditor({
 					Save
 				</button>
 				<button type="button" onClick={onCancel}>
-					Cancelar
+					Cancel
 				</button>
 			</div>
 		</form>
@@ -381,7 +381,7 @@ function NameForm({
 					{text.submit}
 				</button>
 				<button type="button" onClick={onCancel}>
-					Cancelar
+					Cancel
 				</button>
 			</div>
 		</form>

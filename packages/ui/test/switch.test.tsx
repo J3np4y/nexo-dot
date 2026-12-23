@@ -59,18 +59,18 @@ const conversations = [
 	{ id: "b.jsonl", title: "Current", updatedAt: "2026-10-08T10:00:00.000Z" },
 	{ id: "a.jsonl", title: "Trip plan", updatedAt: "2026-10-07T10:00:00.000Z" },
 ];
-const QUESTION = "El asistente sigue respondiendo. ¿Detenerlo y abrir la otra conversación?";
+const QUESTION = "The assistant is still answering. Stop it and open the other conversation?";
 
 describe("switching while the assistant answers", () => {
 	it("asks first, and Cancel keeps the running answer", async () => {
 		const send = vi.fn();
 		const busy = { ...open, agentState: "thinking" as const, conversationId: "b.jsonl", conversations };
 		render(<ChatSurface variant="web" state={busy} send={send} dismiss={vi.fn()} />);
-		await userEvent.click(screen.getByRole("button", { name: "Nueva conversación" }));
-		const dialog = screen.getByRole("alertdialog", { name: "¿Detener y cambiar?" });
+		await userEvent.click(screen.getByRole("button", { name: "New conversation" }));
+		const dialog = screen.getByRole("alertdialog", { name: "Stop and switch?" });
 		expect(dialog).toHaveTextContent(QUESTION);
 		expect(send).not.toHaveBeenCalled();
-		await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+		await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 		expect(send).not.toHaveBeenCalled();
 	});
@@ -79,8 +79,8 @@ describe("switching while the assistant answers", () => {
 		const send = vi.fn();
 		const busy = { ...open, agentState: "working" as const, conversationId: "b.jsonl", conversations };
 		render(<ChatSurface variant="web" state={busy} send={send} dismiss={vi.fn()} />);
-		await userEvent.click(screen.getByRole("button", { name: "Nueva conversación" }));
-		await userEvent.click(screen.getByRole("button", { name: "Detener y cambiar" }));
+		await userEvent.click(screen.getByRole("button", { name: "New conversation" }));
+		await userEvent.click(screen.getByRole("button", { name: "Stop and switch" }));
 		expect(send.mock.calls).toEqual([[{ type: "new_conversation" }]]);
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 	});
@@ -89,20 +89,20 @@ describe("switching while the assistant answers", () => {
 		const send = vi.fn();
 		const busy = { ...open, agentState: "needs_you" as const, conversationId: "b.jsonl", conversations };
 		render(<ChatSurface variant="web" state={busy} send={send} dismiss={vi.fn()} />);
-		await userEvent.click(screen.getByRole("button", { name: "Conversaciones" }));
+		await userEvent.click(screen.getByRole("button", { name: "Conversations" }));
 		send.mockClear();
 		await userEvent.click(screen.getByRole("button", { name: /Trip plan/ }));
-		expect(screen.queryByRole("navigation", { name: "Conversaciones anteriores" })).not.toBeInTheDocument();
-		expect(screen.getByRole("alertdialog", { name: "¿Detener y cambiar?" })).toHaveTextContent(QUESTION);
+		expect(screen.queryByRole("navigation", { name: "Earlier conversations" })).not.toBeInTheDocument();
+		expect(screen.getByRole("alertdialog", { name: "Stop and switch?" })).toHaveTextContent(QUESTION);
 		expect(send).not.toHaveBeenCalled();
-		await userEvent.click(screen.getByRole("button", { name: "Detener y cambiar" }));
+		await userEvent.click(screen.getByRole("button", { name: "Stop and switch" }));
 		expect(send.mock.calls).toEqual([[{ type: "open_conversation", conversationId: "a.jsonl" }]]);
 	});
 
 	it("switches right away when the assistant is idle", async () => {
 		const send = vi.fn();
 		render(<ChatSurface variant="web" state={{ ...open, conversations }} send={send} dismiss={vi.fn()} />);
-		await userEvent.click(screen.getByRole("button", { name: "Nueva conversación" }));
+		await userEvent.click(screen.getByRole("button", { name: "New conversation" }));
 		expect(send).toHaveBeenCalledWith({ type: "new_conversation" });
 		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 	});

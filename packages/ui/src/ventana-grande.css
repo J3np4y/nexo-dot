@@ -1,0 +1,121 @@
+/* The maximized window: the conversations on the left, the chat centered in what is left.
+   Kept apart from styles.css so updates from the original app do not collide with it. */
+
+.chat-fullscreen:has(> .sidebar) {
+	--sidebar-width: 270px;
+	padding-left: var(--sidebar-width);
+}
+
+.chat-fullscreen:has(> .sidebar-folded) {
+	--sidebar-width: 52px;
+}
+
+/* The column already lists them, and offers a new one. */
+.chat-fullscreen:has(> .sidebar)
+:is(.conversation-bar, .conversations, [aria-label="Nueva conversación"]):not(.sidebar *) {
+	display: none;
+}
+
+.sidebar {
+	position: absolute;
+	inset: 0 auto 0 0;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: var(--sidebar-width);
+	padding: 10px 8px;
+	border-right: 1px solid var(--line);
+	background: var(--surface);
+}
+
+.sidebar button {
+	border: 1px solid transparent;
+	background: none;
+}
+
+.sidebar button:hover:not(:disabled) {
+	background: var(--surface-2);
+}
+
+.sidebar .sidebar-fold {
+	align-self: flex-end;
+	width: 34px;
+	color: var(--muted);
+}
+
+.sidebar .sidebar-new {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	border-color: var(--line);
+	white-space: nowrap;
+}
+
+.sidebar-folded .sidebar-fold {
+	align-self: center;
+}
+
+.sidebar-folded .sidebar-new {
+	padding-inline: 0;
+}
+
+.sidebar-list {
+	flex: 1;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	list-style: none;
+}
+
+.sidebar-list li {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.sidebar .sidebar-entry {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: flex-start;
+	min-width: 0;
+	padding: 7px 10px;
+	text-align: left;
+}
+
+.sidebar .sidebar-entry[aria-current] {
+	border-color: var(--accent-line);
+	background: var(--accent-soft);
+}
+
+.sidebar-entry span {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sidebar-entry time {
+	color: var(--muted);
+	font: 11px / 16px var(--font-mono);
+}
+
+.sidebar .sidebar-delete {
+	flex: none;
+	width: 28px;
+	padding: 0;
+	color: var(--muted);
+	opacity: 0;
+}
+
+.sidebar li:hover .sidebar-delete,
+.sidebar .sidebar-delete:focus-visible {
+	opacity: 1;
+}
+
+.sidebar .sidebar-delete:hover {
+	color: var(--red);
+}

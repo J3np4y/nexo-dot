@@ -70,15 +70,15 @@ describe("connector changes in the web page", () => {
 		render(<Web initial={open({ set: false })} send={send} />);
 		expect(screen.queryByText(APP_REQUIRED)).toBeNull();
 		await userEvent.click(screen.getByRole("radio", { name: "Read and send" }));
-		const dialog = screen.getByRole("dialog", { name: "Crea un PIN" });
+		const dialog = screen.getByRole("dialog", { name: "Create a PIN" });
 		await userEvent.type(within(dialog).getByLabelText("New PIN"), PIN);
 		await userEvent.type(within(dialog).getByLabelText("Repeat the PIN"), "000000");
-		await userEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
+		await userEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
 		expect(within(dialog).getByRole("alert")).toHaveTextContent("The two PINs are different.");
 		expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "pin_set" }));
 		await userEvent.clear(within(dialog).getByLabelText("Repeat the PIN"));
 		await userEvent.type(within(dialog).getByLabelText("Repeat the PIN"), PIN);
-		await userEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
+		await userEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
 		expect(send.mock.calls.map(([m]) => m)).toEqual(
 			expect.arrayContaining([
 				{ type: "pin_set", pin: PIN },
@@ -96,9 +96,9 @@ describe("connector changes in the web page", () => {
 		const send = vi.fn();
 		render(<Web initial={open({ set: true })} send={send} />);
 		await userEvent.click(screen.getByRole("radio", { name: "Read and send" }));
-		const dialog = screen.getByRole("dialog", { name: "Introduce tu PIN" });
+		const dialog = screen.getByRole("dialog", { name: "Enter your PIN" });
 		expect(within(dialog).getByText(/Switch Notion to read and send/)).toBeInTheDocument();
-		await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+		await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 		expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "pin_command" }));
 		await userEvent.click(screen.getByRole("radio", { name: "Read and send" }));
 		await userEvent.type(screen.getByLabelText("PIN"), `${PIN}{Enter}`);

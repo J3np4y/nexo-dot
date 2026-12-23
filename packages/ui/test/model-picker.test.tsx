@@ -49,19 +49,19 @@ async function openPicker(send = vi.fn(), initial = ready) {
 	render(<Harness initial={initial} send={send} />);
 	await userEvent.click(screen.getByRole("button", { name: "Model: GPT-5" }));
 	dispatchServer(models);
-	return { send, dialog: screen.getByRole("dialog", { name: "Elegir un modelo" }) };
+	return { send, dialog: screen.getByRole("dialog", { name: "Choose a model" }) };
 }
 
-const list = () => screen.getByRole("listbox", { name: "Modelos" });
+const list = () => screen.getByRole("listbox", { name: "Models" });
 const option = (name: string) => within(list()).getByRole("option", { name: new RegExp(`^${name}`) });
 
 describe("set-aside models", () => {
 	it("says how long ago a model failed to answer", async () => {
 		const { sinceText } = await import("../src/components/ModelPicker.tsx");
 		const now = Date.parse("2026-12-03T12:00:00Z");
-		expect(sinceText("2026-12-03T11:59:50Z", now)).toBe("just now");
-		expect(sinceText("2026-12-03T11:40:00Z", now)).toBe("20 min ago");
-		expect(sinceText("2026-12-03T09:00:00Z", now)).toBe("3 h ago");
+		expect(sinceText("2026-12-03T11:59:50Z", now)).toBe("ahora mismo");
+		expect(sinceText("2026-12-03T11:40:00Z", now)).toBe("hace 20 min");
+		expect(sinceText("2026-12-03T09:00:00Z", now)).toBe("hace 3 h");
 	});
 });
 
@@ -82,8 +82,8 @@ describe("tool support", () => {
 				},
 			],
 		} as ServerPayload);
-		expect(option("Alpha")).toHaveTextContent("Alpha" + "Tools");
-		expect(option("Beta")).toHaveTextContent("No tools");
+		expect(option("Alpha")).toHaveTextContent("Alpha" + "Con herramientas");
+		expect(option("Beta")).toHaveTextContent("Sin herramientas");
 		expect(option("Gamma")).not.toHaveTextContent(/tools/i);
 	});
 });
@@ -93,9 +93,9 @@ describe("model picker (S32)", () => {
 		const { send, dialog } = await openPicker();
 		expect(send).toHaveBeenCalledWith({ type: "models_list" });
 		expect(screen.getByRole("button", { name: "Model: GPT-5" })).toHaveAttribute("aria-expanded", "true");
-		expect(within(dialog).getByRole("searchbox", { name: "Buscar modelos" })).toHaveFocus();
+		expect(within(dialog).getByRole("searchbox", { name: "Search models" })).toHaveFocus();
 		const groups = within(dialog).getAllByRole("group");
-		expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["OpenAI", "NaN", "Perfiles"]);
+		expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["OpenAI", "NaN", "Profiles"]);
 		expect(within(groups[0] as HTMLElement).getAllByRole("option")).toHaveLength(2);
 		expect(within(groups[2] as HTMLElement).getByRole("option", { name: /daily/ })).toBeInTheDocument();
 		expect(option("GPT-5")).toHaveAttribute("aria-current", "true");
@@ -103,16 +103,16 @@ describe("model picker (S32)", () => {
 
 	it("filters by model or account name as the user types", async () => {
 		await openPicker();
-		await userEvent.type(screen.getByRole("searchbox", { name: "Buscar modelos" }), "nan");
+		await userEvent.type(screen.getByRole("searchbox", { name: "Search models" }), "nan");
 		expect(
 			within(list())
 				.getAllByRole("option")
 				.map((o) => o.textContent),
 		).toEqual([expect.stringContaining("NaN Big")]);
-		await userEvent.clear(screen.getByRole("searchbox", { name: "Buscar modelos" }));
-		await userEvent.type(screen.getByRole("searchbox", { name: "Buscar modelos" }), "zzz");
+		await userEvent.clear(screen.getByRole("searchbox", { name: "Search models" }));
+		await userEvent.type(screen.getByRole("searchbox", { name: "Search models" }), "zzz");
 		expect(within(list()).queryAllByRole("option")).toEqual([]);
-		expect(screen.getByText("No se encontraron modelos.")).toBeInTheDocument();
+		expect(screen.getByText("No models match.")).toBeInTheDocument();
 	});
 
 	it("selects a model by click, keeping the thinking level when the new model supports it", async () => {
@@ -129,7 +129,7 @@ describe("model picker (S32)", () => {
 
 	it("moves with the arrow keys and selects with Enter", async () => {
 		const { send } = await openPicker();
-		const search = screen.getByRole("searchbox", { name: "Buscar modelos" });
+		const search = screen.getByRole("searchbox", { name: "Search models" });
 		// The highlight starts on the current model.
 		expect(search).toHaveAttribute("aria-activedescendant", option("GPT-5").id);
 		await userEvent.keyboard("{ArrowDown}");
@@ -167,7 +167,7 @@ describe("model picker (S32)", () => {
 
 	it("shows the thinking level only when the current model supports it", async () => {
 		const { send } = await openPicker();
-		const thinking = screen.getByRole("combobox", { name: "Razonamiento" });
+		const thinking = screen.getByRole("combobox", { name: "Thinking" });
 		expect(
 			within(thinking)
 				.getAllByRole("option")
@@ -181,7 +181,7 @@ describe("model picker (S32)", () => {
 			thinking: "high",
 		});
 		dispatchServer({ ...models, current: { provider: "openai", id: "gpt-4o-mini", name: "GPT-4o mini" } });
-		expect(screen.queryByRole("combobox", { name: "Razonamiento" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("combobox", { name: "Thinking" })).not.toBeInTheDocument();
 	});
 
 	it("follows the chosen model, says when it waits for the next message, and shows errors inline", async () => {

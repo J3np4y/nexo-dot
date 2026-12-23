@@ -103,7 +103,10 @@ function checkLimits(files: PendingFile[]): PendingFile[] {
 			return { ...item, refused: `Too many files: up to ${ATTACHMENT_LIMITS.files} files per message.` };
 		}
 		if (size > ATTACHMENT_LIMITS.fileBytes) {
-			return { ...item, refused: `Too large: up to ${formatSize(ATTACHMENT_LIMITS.fileBytes)} per file.` };
+			return {
+				...item,
+				refused: `Too large: up to ${formatSize(ATTACHMENT_LIMITS.fileBytes)} per file.`,
+			};
 		}
 		if (bytes + size > ATTACHMENT_LIMITS.messageBytes) {
 			return {

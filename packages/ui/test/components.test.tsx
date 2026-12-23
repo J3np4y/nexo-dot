@@ -16,7 +16,7 @@ describe("Composer", () => {
 	it("sends on Enter and keeps a new line on Shift+Enter", async () => {
 		const send = vi.fn<(message: ClientMessage) => void>();
 		render(<Composer busy={false} disabled={false} send={send} />);
-		const box = screen.getByRole("textbox", { name: "Mensaje" });
+		const box = screen.getByRole("textbox", { name: "Message" });
 		await userEvent.type(box, "first line{Shift>}{Enter}{/Shift}second{Enter}");
 		expect(send).toHaveBeenCalledTimes(1);
 		const sent = send.mock.calls[0]?.[0];
@@ -28,14 +28,14 @@ describe("Composer", () => {
 	it("does not send blank text", async () => {
 		const send = vi.fn();
 		render(<Composer busy={false} disabled={false} send={send} />);
-		await userEvent.type(screen.getByRole("textbox", { name: "Mensaje" }), "   {Enter}");
+		await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "   {Enter}");
 		expect(send).not.toHaveBeenCalled();
 	});
 
 	it("offers Stop while the assistant works", async () => {
 		const send = vi.fn();
 		render(<Composer busy disabled={false} send={send} />);
-		await userEvent.click(screen.getByRole("button", { name: "Detener" }));
+		await userEvent.click(screen.getByRole("button", { name: "Stop" }));
 		expect(send).toHaveBeenCalledWith({ type: "abort" });
 	});
 });
@@ -75,7 +75,7 @@ describe("AskCard", () => {
 				send={vi.fn()}
 			/>,
 		);
-		const preview = screen.getByRole("region", { name: "Detalles" });
+		const preview = screen.getByRole("region", { name: "Details" });
 		expect(preview).toHaveClass("ask-message");
 		expect(preview.textContent).toBe(message);
 		// Keyboard users can scroll it too.
@@ -91,7 +91,7 @@ describe("AskCard", () => {
 			/>,
 		);
 		await userEvent.type(screen.getByPlaceholderText("Name"), "Ada");
-		await userEvent.click(screen.getByRole("button", { name: "Enviar respuesta" }));
+		await userEvent.click(screen.getByRole("button", { name: "Send answer" }));
 		expect(send).toHaveBeenCalledWith({ type: "ui_response", requestId: "q3", value: "Ada" });
 		await userEvent.click(screen.getByRole("button", { name: "Skip" }));
 		expect(send).toHaveBeenLastCalledWith({ type: "ui_response", requestId: "q3", cancelled: true });
@@ -167,8 +167,8 @@ describe("ChatSurface", () => {
 	it("shows the interruption prompt and continues", async () => {
 		const send = vi.fn();
 		render(<ChatSurface variant="web" state={state({ interrupted: true })} send={send} dismiss={vi.fn()} />);
-		expect(screen.getByText("La respuesta se interrumpió. ¿Continuar?")).toBeInTheDocument();
-		await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
+		expect(screen.getByText("I was interrupted. Continue?")).toBeInTheDocument();
+		await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 		expect(send).toHaveBeenCalledWith(
 			expect.objectContaining({ type: "send", text: "Continue where you left off." }),
 		);
@@ -192,9 +192,9 @@ describe("ChatSurface", () => {
 			/>,
 		);
 		expect(screen.getByRole("heading", { name: "Current" })).toBeInTheDocument();
-		await userEvent.click(screen.getByRole("button", { name: "Nueva conversación" }));
+		await userEvent.click(screen.getByRole("button", { name: "New conversation" }));
 		expect(send).toHaveBeenCalledWith({ type: "new_conversation" });
-		await userEvent.click(screen.getByRole("button", { name: "Conversaciones" }));
+		await userEvent.click(screen.getByRole("button", { name: "Conversations" }));
 		await userEvent.click(screen.getByRole("button", { name: /Trip plan/ }));
 		expect(send).toHaveBeenCalledWith({ type: "open_conversation", conversationId: "a.jsonl" });
 	});
@@ -203,7 +203,7 @@ describe("ChatSurface", () => {
 		const { rerender } = render(
 			<ChatSurface variant="web" state={state({ connection: "closed" })} send={vi.fn()} dismiss={vi.fn()} />,
 		);
-		expect(screen.getByRole("status")).toHaveTextContent("Reconectando");
+		expect(screen.getByRole("status")).toHaveTextContent("Reconnecting");
 		rerender(
 			<ChatSurface
 				variant="web"
@@ -212,9 +212,7 @@ describe("ChatSurface", () => {
 				dismiss={vi.fn()}
 			/>,
 		);
-		expect(screen.getByRole("status")).toHaveTextContent(
-			"Vuelve a abrir la página desde el menú de Nexo Dot",
-		);
+		expect(screen.getByRole("status")).toHaveTextContent("Open the page again from the Nexo Dot menu");
 	});
 
 	it("shows notices that can be dismissed", () => {
@@ -227,7 +225,7 @@ describe("ChatSurface", () => {
 				dismiss={dismiss}
 			/>,
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Cerrar aviso" }));
+		fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
 		expect(dismiss).toHaveBeenCalledWith(7);
 	});
 });

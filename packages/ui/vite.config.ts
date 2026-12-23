@@ -2,6 +2,8 @@ import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { es } from "./src/i18n/es.ts";
+import { traducir } from "./src/i18n/traducir.ts";
 
 // Tokens comunes de Nexo World: nexo-core está junto a nexo-dot en proyectos/.
 const diseno = fileURLToPath(new URL("../../../nexo-core/diseno/", import.meta.url));
@@ -12,7 +14,7 @@ export default defineConfig(({ mode }) => {
 	if (mode !== "test" && !existsSync(`${diseno}tokens.css`))
 		throw new Error(`No encuentro ${diseno}tokens.css: nexo-core debe estar junto a nexo-dot.`);
 	return {
-		plugins: [react()],
+		plugins: [traducir(es), react()],
 		base: "./",
 		// @nexo/theme llega enlazado (link:): dedupe hace que use el React de la app, y fs.allow deja
 		// a Vite servir sus archivos, que están fuera de esta carpeta.

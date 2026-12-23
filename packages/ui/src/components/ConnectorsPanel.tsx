@@ -71,13 +71,13 @@ export function ConnectorsPanel({
 		flow?.flowId?.startsWith("connector-setup-") && flow.events.every((event) => event.kind === "progress");
 
 	return (
-		<section className="accounts connectors" aria-label="Conectores">
+		<section className="accounts connectors" aria-label="Connectors">
 			<header className="accounts-header">
-				<h2>Conectores</h2>
+				<h2>Connectors</h2>
 				<button
 					type="button"
 					className="icon"
-					aria-label="Cerrar conectores"
+					aria-label="Close connectors"
 					onClick={() => dispatch({ type: "connectors", open: false })}
 				>
 					×
@@ -112,12 +112,12 @@ export function ConnectorsPanel({
 								type="button"
 								onClick={() => send({ type: "auth_reply", flowId: flow.flowId ?? "", cancelled: true })}
 							>
-								Cancelar
+								Cancel
 							</button>
 						) : null}
 						{flow.done ? (
 							<button type="button" onClick={() => dispatch({ type: "connectors", open: true })}>
-								Volver a los conectores
+								Back to connectors
 							</button>
 						) : null}
 					</div>
@@ -134,7 +134,7 @@ export function ConnectorsPanel({
 				<>
 					<div className="connector-actions">
 						<button type="button" onClick={() => setAdding(!adding)} aria-expanded={adding}>
-							Añadir otro conector
+							Add another connector
 						</button>
 						<button type="button" onClick={() => send({ type: "connectors_scan" })}>
 							Import my MCP servers
@@ -197,18 +197,18 @@ export function ConnectorsPanel({
 export function PairedApps({ apps, revoke }: { apps: string[]; revoke: (app: string) => void }) {
 	if (apps.length === 0) return null;
 	return (
-		<section className="paired-apps" aria-label="Nexo apps">
+		<section className="paired-apps" aria-label="Apps de Nexo">
 			<h3>Apps de Nexo</h3>
 			<p className="muted">
-				These apps can ask Dot for quick answers. Revoking one stops its requests at once.
+				Estas apps pueden pedir respuestas rápidas a Dot. Al revocar una, sus peticiones paran al momento.
 			</p>
 			<ul className="providers">
 				{apps.map((app) => (
 					<li key={app} className="provider">
 						<div className="provider-name">Nexo {app}</div>
 						<div className="provider-actions">
-							<button type="button" onClick={() => revoke(app)} aria-label={`Revoke Nexo ${app}`}>
-								Revoke
+							<button type="button" onClick={() => revoke(app)} aria-label={`Revocar Nexo ${app}`}>
+								Revocar
 							</button>
 						</div>
 					</li>
@@ -235,7 +235,7 @@ function ConnectorGuideView({ connector: c, openUrl, back, next, canChange }: Co
 	if (!guide) return null;
 	return (
 		<section className="connector-guide" aria-label={`Set up ${c.name}`}>
-			<h3>Configurar {c.name}</h3>
+			<h3>Set up {c.name}</h3>
 			<ol>
 				{guide.steps.map((step) => (
 					<li key={step} className="connector-step">
@@ -262,7 +262,7 @@ function ConnectorGuideView({ connector: c, openUrl, back, next, canChange }: Co
 					Back
 				</button>
 				<button type="button" className="primary" disabled={!canChange} onClick={next}>
-					Continuar
+					Continue
 				</button>
 			</div>
 		</section>
@@ -280,7 +280,7 @@ function AddAnother({ ask, cancel }: { ask: (what: string) => void; cancel: () =
 			}}
 		>
 			<label>
-				<span>¿Qué quieres conectar?</span>
+				<span>What do you want to connect?</span>
 				<input
 					type="text"
 					autoComplete="off"
@@ -297,7 +297,7 @@ function AddAnother({ ask, cancel }: { ask: (what: string) => void; cancel: () =
 					Ask the assistant
 				</button>
 				<button type="button" onClick={cancel}>
-					Cancelar
+					Cancel
 				</button>
 			</div>
 		</form>
@@ -318,8 +318,8 @@ function ImportList({ found, importServers, close }: ImportListProps) {
 		setChosen((current) => (current.includes(id) ? current.filter((c) => c !== id) : [...current, id]));
 	const count = chosen.length;
 	return (
-		<section className="connector-imports" aria-label="Servidores encontrados">
-			<h3>Servidores encontrados</h3>
+		<section className="connector-imports" aria-label="Found these servers">
+			<h3>Found these servers</h3>
 			{found.length === 0 ? (
 				<p className="muted">No MCP servers were found in your other apps.</p>
 			) : (
@@ -351,7 +351,7 @@ function ImportList({ found, importServers, close }: ImportListProps) {
 									</p>
 								))}
 								{candidate.duplicateOf ? (
-									<p className="connector-note">Ya figura en tus conectores como {candidate.duplicateOf}.</p>
+									<p className="connector-note">Already in your connectors as {candidate.duplicateOf}.</p>
 								) : candidate.reason ? (
 									<p className="connector-note">{candidate.reason}</p>
 								) : null}
@@ -372,7 +372,7 @@ function ImportList({ found, importServers, close }: ImportListProps) {
 					</button>
 				) : null}
 				<button type="button" onClick={close}>
-					Cerrar la lista
+					Close the list
 				</button>
 			</div>
 		</section>
@@ -426,16 +426,16 @@ function ReadToolsPicker({
 			<legend>Herramientas de solo lectura</legend>
 			<p className="connector-note">
 				{saved.length > 0
-					? `${saved.length} approved. Only tools the server says just read are used, and only these.`
-					: "None approved: in read only, this server shows no tools."}
+					? `${saved.length} aprobadas. Solo se usan las herramientas que el servidor marca como de solo lectura, y solo estas.`
+					: "Ninguna aprobada: en solo lectura, este servidor no muestra herramientas."}
 			</p>
 			<button
 				type="button"
-				aria-label={`Load the tools of ${c.name}`}
+				aria-label={`Cargar las herramientas de ${c.name}`}
 				disabled={locked}
 				onClick={() => appSend?.({ type: "connector_tools_inspect", connectorId: c.id })}
 			>
-				Load tools
+				Cargar herramientas
 			</button>
 			{reported?.error ? <p role="alert">{reported.error}</p> : null}
 			{reported && !reported.error && offered.length === 0 ? (
@@ -460,7 +460,7 @@ function ReadToolsPicker({
 				<button
 					type="button"
 					className="primary"
-					aria-label={`Save read tools of ${c.name}`}
+					aria-label={`Guardar las herramientas de lectura de ${c.name}`}
 					disabled={locked}
 					onClick={() =>
 						appSend?.({
@@ -470,7 +470,7 @@ function ReadToolsPicker({
 						})
 					}
 				>
-					Save
+					Guardar
 				</button>
 			) : null}
 		</fieldset>
@@ -570,7 +570,7 @@ function ConnectorRow({ connector: c, appSend, reported, connect, signIn, setUp 
 				) : null}
 				{canSignIn && c.status === "connected" ? (
 					<button type="button" aria-label={`Sign in to ${c.name} again`} disabled={locked} onClick={signIn}>
-						Volver a iniciar sesión
+						Sign in again
 					</button>
 				) : null}
 				{c.enabled ? (

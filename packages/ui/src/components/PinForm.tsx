@@ -13,7 +13,7 @@ interface PinFormProps {
 
 /**
  * The web PIN on a server (S25.8): a new one is chosen and repeated on first use, then typed before
- * each connector change or allowed action. It goes to the daemon only; the assistant never sees it.
+ * each connector change or allowed action. It goes to the daemon only; the asistente nunca lo ve.
  */
 export function PinForm({ pin, action, onPin, children }: PinFormProps) {
 	const [value, setValue] = useState("");
@@ -51,9 +51,7 @@ export function PinForm({ pin, action, onPin, children }: PinFormProps) {
 					assistant never sees it.
 				</p>
 			)}
-			{pin.locked ? (
-				<p className="connector-note">Demasiados intentos de PIN. Vuelve a intentarlo más tarde.</p>
-			) : null}
+			{pin.locked ? <p className="connector-note">Too many wrong PINs. Try again later.</p> : null}
 			{pin.set ? field("PIN", value, setValue) : field("New PIN", value, setValue)}
 			{pin.set ? null : field("Repeat the PIN", repeat, setRepeat)}
 			{problem ? <p role="alert">{problem}</p> : null}
@@ -72,7 +70,7 @@ export function describePinCommand(message: ClientMessage, connectors: Connector
 		case "connector_mode":
 			return `Switch ${name(message.connectorId)} to ${message.mode === "read_write" ? "read and send" : "read only"}?`;
 		case "connector_read_tools":
-			return `Set the read tools of ${name(message.connectorId)}?`;
+			return `¿Fijar las herramientas de lectura de ${name(message.connectorId)}?`;
 		case "connector_connect":
 		case "connector_signin":
 		case "connector_setup":

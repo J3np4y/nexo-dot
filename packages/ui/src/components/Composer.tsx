@@ -111,17 +111,17 @@ export function Composer({
 	return (
 		<>
 			{refused ? (
-				<p className="voice-status" role="alert" aria-label="Sin enviar">
-					Sin conexión. El mensaje queda aquí para que puedas volver a enviarlo.
+				<p className="voice-status" role="alert" aria-label="Not sent">
+					Not connected, so the message was not sent. It is kept here to send again.
 				</p>
 			) : null}
 			{voiceStatus ? (
-				<p className="voice-status" role="status" aria-label="Voz">
+				<p className="voice-status" role="status" aria-label="Voice">
 					{voiceStatus}
 				</p>
 			) : null}
 			{attachments && files.length > 0 ? (
-				<ul className="attachment-chips" aria-label="Archivos para enviar">
+				<ul className="attachment-chips" aria-label="Files to send">
 					{files.map((file) => (
 						<FileChip
 							key={file.id}
@@ -140,12 +140,12 @@ export function Composer({
 				}}
 			>
 				{attachments && !recording ? (
-					<label className="composer-attach" title="Adjuntar archivos">
+					<label className="composer-attach" title="Attach files">
 						<PaperclipIcon />
 						<input
 							type="file"
 							multiple
-							aria-label="Adjuntar archivos"
+							aria-label="Attach files"
 							className="visually-hidden"
 							disabled={disabled}
 							onChange={(event) => {
@@ -158,12 +158,12 @@ export function Composer({
 				) : null}
 				{recording ? (
 					<div className="voice-recording">
-						<span className="voice-time" role="timer" aria-label="Tiempo de grabación">
+						<span className="voice-time" role="timer" aria-label="Recording time">
 							{formatElapsed(voice.elapsed)}
 						</span>
 						<meter
 							className="voice-meter"
-							aria-label="Nivel del micrófono"
+							aria-label="Microphone level"
 							min={0}
 							max={1}
 							value={voice.level}
@@ -176,13 +176,13 @@ export function Composer({
 							className={`voice-send-option${voice.sendOnStop ? " on" : ""}`}
 							onClick={() => voice.setSendOnStop(!voice.sendOnStop)}
 						>
-							Enviar al parar
+							Send when I stop
 						</button>
 						<button
 							type="button"
 							className="voice-cancel"
-							aria-label="Cancelar grabación"
-							title="Cancelar (Esc)"
+							aria-label="Cancel recording"
+							title="Cancel (Esc)"
 							onClick={voice.cancel}
 						>
 							✕
@@ -191,8 +191,8 @@ export function Composer({
 				) : (
 					<textarea
 						ref={box}
-						aria-label="Mensaje"
-						placeholder={busy ? "Añade algo a la tarea en curso…" : "Pregúntame lo que quieras…"}
+						aria-label="Message"
+						placeholder={busy ? "Add to what I'm doing…" : "Ask me anything…"}
 						rows={1}
 						value={text}
 						disabled={disabled}
@@ -213,19 +213,19 @@ export function Composer({
 							voice?.stopSpeaking();
 						}}
 					>
-						Detener
+						Stop
 					</button>
 				) : null}
 				{voice?.mic ? (
 					<button
 						type="button"
 						className={`composer-mic${recording ? " composer-mic-on" : ""}`}
-						aria-label={recording ? (voice.sendOnStop ? "Parar y enviar" : "Parar y revisar") : "Hablar"}
+						aria-label={recording ? (voice.sendOnStop ? "Stop and send" : "Stop and review") : "Talk"}
 						title={
 							voice.mic.available
 								? voice.sendOnStop
-									? "Pulsa para hablar y vuelve a pulsar para enviar"
-									: "Pulsa para hablar y vuelve a pulsar para revisar antes de enviar"
+									? "Tap to talk, tap again to send"
+									: "Tap to talk, tap again to review before sending"
 								: voice.mic.reason
 						}
 						disabled={disabled || !voice.mic.available || voice.phase === "transcribing"}
@@ -239,8 +239,8 @@ export function Composer({
 						type="submit"
 						className="composer-send"
 						disabled={disabled || uploading || blocked || (text.trim() === "" && files.length === 0)}
-						aria-label="Enviar"
-						title="Enviar"
+						aria-label="Send"
+						title="Send"
 					>
 						<SendIcon />
 					</button>

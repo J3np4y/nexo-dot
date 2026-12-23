@@ -76,7 +76,7 @@ afterEach(() => {
 describe("no floating glyph (Mascota replaces it)", () => {
 	it("the panel header has no glyph button and calls no glyph command", async () => {
 		await renderApp("?surface=panel");
-		await screen.findByRole("button", { name: "Pantalla completa" });
+		await screen.findByRole("button", { name: "Full screen" });
 		expect(screen.queryByRole("button", { name: /the Dot/ })).toBeNull();
 		expect(invoked("glyph_hidden")).toHaveLength(0);
 		expect(h.listeners.has("dot://glyph")).toBe(false);
@@ -98,22 +98,22 @@ describe("no floating glyph (Mascota replaces it)", () => {
 describe("full-screen chat (S26.2)", () => {
 	it("the header button fills the screen and the same button restores it", async () => {
 		const { container } = await renderApp("?surface=panel");
-		const fullScreen = await screen.findByRole("button", { name: "Pantalla completa" });
-		expect(fullScreen).toHaveAttribute("title", "Pantalla completa (Ctrl+Shift+F)");
+		const fullScreen = await screen.findByRole("button", { name: "Full screen" });
+		expect(fullScreen).toHaveAttribute("title", "Full screen (Ctrl+Shift+F)");
 		await userEvent.click(fullScreen);
 		expect(h.invoke).toHaveBeenCalledWith("set_panel_fullscreen", { on: true });
-		const exit = await screen.findByRole("button", { name: "Salir de pantalla completa" });
+		const exit = await screen.findByRole("button", { name: "Exit full screen" });
 		expect(chat(container)).toHaveClass("chat-fullscreen");
 
 		await userEvent.click(exit);
 		expect(lastArgs("set_panel_fullscreen")).toEqual({ on: false });
-		await screen.findByRole("button", { name: "Pantalla completa" });
+		await screen.findByRole("button", { name: "Full screen" });
 		expect(chat(container)).not.toHaveClass("chat-fullscreen");
 	});
 
 	it("⌘⇧F toggles full screen while the panel has focus", async () => {
 		const { container } = await renderApp("?surface=panel");
-		await screen.findByRole("button", { name: "Pantalla completa" });
+		await screen.findByRole("button", { name: "Full screen" });
 		fireEvent.keyDown(window, { key: "F", code: "KeyF", metaKey: true, shiftKey: true });
 		await waitFor(() => expect(chat(container)).toHaveClass("chat-fullscreen"));
 		fireEvent.keyDown(window, { key: "F", code: "KeyF", metaKey: true, shiftKey: true });
@@ -126,7 +126,7 @@ describe("full-screen chat (S26.2)", () => {
 
 	it("Esc restores from full screen first and hides the panel only after that", async () => {
 		const { container } = await renderApp("?surface=panel");
-		await userEvent.click(await screen.findByRole("button", { name: "Pantalla completa" }));
+		await userEvent.click(await screen.findByRole("button", { name: "Full screen" }));
 		await waitFor(() => expect(chat(container)).toHaveClass("chat-fullscreen"));
 
 		fireEvent.keyDown(window, { key: "Escape" });
@@ -141,9 +141,9 @@ describe("full-screen chat (S26.2)", () => {
 
 	it("leaves an Esc that something inside the panel already handled alone", async () => {
 		const { container } = await renderApp("?surface=panel");
-		await userEvent.click(await screen.findByRole("button", { name: "Pantalla completa" }));
+		await userEvent.click(await screen.findByRole("button", { name: "Full screen" }));
 		await waitFor(() => expect(chat(container)).toHaveClass("chat-fullscreen"));
-		const box = screen.getByRole("textbox", { name: "Mensaje" });
+		const box = screen.getByRole("textbox", { name: "Message" });
 		box.addEventListener("keydown", (event) => event.preventDefault());
 
 		fireEvent.keyDown(box, { key: "Escape" });
@@ -165,8 +165,8 @@ describe("outside the desktop panel", () => {
 	it("the web page shows no full-screen button and calls nothing", async () => {
 		h.tauri = false;
 		await renderApp("?#token=web-key");
-		await screen.findByRole("textbox", { name: "Mensaje" });
-		expect(screen.queryByRole("button", { name: "Pantalla completa" })).toBeNull();
+		await screen.findByRole("textbox", { name: "Message" });
+		expect(screen.queryByRole("button", { name: "Full screen" })).toBeNull();
 		fireEvent.keyDown(window, { key: "F", metaKey: true, shiftKey: true });
 		expect(h.invoke).not.toHaveBeenCalled();
 	});
