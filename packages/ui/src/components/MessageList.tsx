@@ -7,16 +7,16 @@ import type { ChatMessage } from "../store.ts";
 import { formatSize } from "../uploads.ts";
 
 const VERBS: Record<ActivityKind, [string, string, string]> = {
-	read: ["Read", "file", "files"],
-	edit: ["Edited", "file", "files"],
-	run: ["Ran", "command", "commands"],
-	search: ["Searched", "time", "times"],
-	memory: ["Used memory", "time", "times"],
-	delegate: ["Asked", "helper", "helpers"],
-	other: ["Did", "step", "steps"],
+	read: ["Leídos:", "archivo", "archivos"],
+	edit: ["Editados:", "archivo", "archivos"],
+	run: ["Ejecutados:", "comando", "comandos"],
+	search: ["Búsquedas:", "vez", "veces"],
+	memory: ["Memoria usada:", "vez", "veces"],
+	delegate: ["Consultados:", "ayudante", "ayudantes"],
+	other: ["Hechos:", "paso", "pasos"],
 };
 
-/** "Read 2 files · Ran 1 command" */
+/** "Leídos: 2 archivos · Ejecutados: 1 comando" */
 export function summarize(activities: Activity[]): string {
 	const counts = new Map<ActivityKind, number>();
 	for (const activity of activities) counts.set(activity.kind, (counts.get(activity.kind) ?? 0) + 1);
@@ -59,7 +59,7 @@ interface MessageListProps {
 	messages: ChatMessage[];
 	/** Messages waiting for the assistant, shown after the running answer. */
 	queued?: string[];
-	/** Offers "Show earlier" at the top, which calls `onShowEarlier`. */
+	/** Offers "Ver anteriores" at the top, which calls `onShowEarlier`. */
 	hasEarlier?: boolean;
 	onShowEarlier?: () => void;
 	/** Opens a Markdown link outside the panel; the panel's webview itself must never navigate away. */
@@ -85,7 +85,7 @@ export function MessageList({
 	if (messages.length === 0 && queued.length === 0) {
 		return (
 			<div className="empty">
-				<p>Hi! What can I do for you?</p>
+				<p>¡Hola! ¿Qué puedo hacer por ti?</p>
 			</div>
 		);
 	}
@@ -93,7 +93,7 @@ export function MessageList({
 		<div className="messages" aria-live="polite">
 			{hasEarlier ? (
 				<button type="button" className="show-earlier" onClick={onShowEarlier}>
-					Show earlier
+					Ver anteriores
 				</button>
 			) : null}
 			{messages.map((message, index) => (
@@ -165,7 +165,7 @@ export function MessageList({
 					className="message message-user message-queued"
 					aria-label="Mensaje en cola"
 				>
-					<span className="queued-label">Queued</span>
+					<span className="queued-label">En cola</span>
 					<div className="message-body message-plain">{text}</div>
 				</article>
 			))}

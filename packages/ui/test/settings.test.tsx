@@ -170,7 +170,7 @@ describe("when the web page has no access key", () => {
 		await renderApp("?surface=web");
 		const status = await screen.findByRole("status");
 		expect(status).toHaveTextContent(
-			"This page needs your access key. On your computer, open it from the Nexo Dot menu (Open in browser); on a server, open the link with #token=<your access key>.",
+			"Esta página necesita tu clave de acceso. En tu equipo, ábrela desde el menú de Nexo Dot (Abrir en el navegador); en un servidor, abre el enlace con #token=<tu clave de acceso>.",
 		);
 	});
 });
@@ -234,7 +234,7 @@ describe("an invalid memory setting (S9)", () => {
 		await openSettings();
 		const alert = await screen.findByText(new RegExp(ERROR));
 		expect(alert).toHaveAttribute("role", "alert");
-		expect(alert).toHaveTextContent(/"shared" or "private"/);
+		expect(alert).toHaveTextContent(/"shared" o "private"/);
 		// No switch to read as "Shared": the user picks a valid value explicitly.
 		expect(screen.queryByRole("switch", { name: "Memoria privada" })).toBeNull();
 		expect(invoked("memory_set")).toHaveLength(0);

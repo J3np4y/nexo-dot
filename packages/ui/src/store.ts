@@ -277,7 +277,7 @@ function reduceServer(state: DotState, message: ServerMessage): DotState {
 			return updateAssistant(state, message.messageId, (m) => {
 				const done: ChatMessage = { ...m, text: message.text, streaming: false };
 				if (message.error !== undefined) done.note = { kind: "error", text: message.error };
-				else if (message.stopped) done.note = { kind: "stopped", text: "Stopped." };
+				else if (message.stopped) done.note = { kind: "stopped", text: "Detenido." };
 				return done;
 			});
 		case "activity":
@@ -369,8 +369,8 @@ function reduceServer(state: DotState, message: ServerMessage): DotState {
 			const { imports: _imports, ...rest } = state.connectors;
 			const text =
 				message.names.length > 0
-					? `Imported ${message.names.join(", ")}. Their tools stay hidden until you choose Read and send.`
-					: "Nothing was imported.";
+					? `Importado: ${message.names.join(", ")}. Sus herramientas siguen ocultas hasta que elijas Leer y enviar.`
+					: "No se ha importado nada.";
 			return addNotice({ ...state, connectors: rest }, "info", text);
 		}
 		case "profiles": {

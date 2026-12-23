@@ -38,12 +38,12 @@ function visibleItems(models: ModelsState, query: string): Item[] {
  * the connected accounts' models and the saved profiles. Arrow keys move, Enter picks, and Esc
  * closes it without reaching the panel's own Esc (App.tsx).
  */
-/** "5 min ago", "2 h ago": how long since a model last failed to answer. */
+/** "hace 5 min", "hace 2 h": how long since a model last failed to answer. */
 export function sinceText(iso: string, now: number = Date.now()): string {
 	const minutes = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
-	if (minutes < 1) return "just now";
-	if (minutes < 60) return `${minutes} min ago`;
-	return `${Math.round(minutes / 60)} h ago`;
+	if (minutes < 1) return "ahora mismo";
+	if (minutes < 60) return `hace ${minutes} min`;
+	return `hace ${Math.round(minutes / 60)} h`;
 }
 
 export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPickerProps) {
@@ -152,12 +152,14 @@ export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPi
 					<span className="model-option-detail">{item.pick.model}</span>
 				) : null}
 				{item.kind === "model" && item.model.tools !== undefined ? (
-					<span className="model-option-detail">{item.model.tools ? "Tools" : "No tools"}</span>
+					<span className="model-option-detail">
+						{item.model.tools ? "Con herramientas" : "Sin herramientas"}
+					</span>
 				) : null}
 				{isCurrent ? <span className="model-option-detail">En uso</span> : null}
 				{!isCurrent && item.kind === "model" && item.model.failedAt ? (
 					<span className="model-option-detail model-option-failed">
-						No answer {sinceText(item.model.failedAt)}
+						Sin respuesta {sinceText(item.model.failedAt)}
 					</span>
 				) : null}
 			</div>
@@ -179,7 +181,7 @@ export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPi
 				ref={chip}
 				type="button"
 				className="model-chip"
-				aria-label={`Model: ${shown ?? "not chosen"}`}
+				aria-label={`Modelo: ${shown ?? "sin elegir"}`}
 				title="Cambiar el modelo"
 				aria-haspopup="dialog"
 				aria-expanded={open}
@@ -212,7 +214,7 @@ export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPi
 						</p>
 					) : null}
 					{models.next ? (
-						<p className="model-note">{models.next.name} is used from your next message.</p>
+						<p className="model-note">{models.next.name} se usará a partir de tu próximo mensaje.</p>
 					) : null}
 					{!loaded ? <p className="model-note">Cargando modelos…</p> : null}
 					{loaded && items.length === 0 ? <p className="model-note">No se encontraron modelos.</p> : null}

@@ -90,7 +90,7 @@ describe("no floating glyph (Mascota replaces it)", () => {
 	it("keeps the computer-control banner, yolo included", async () => {
 		h.computer = { active: true, endsAt: Date.now() + 60_000, yolo: true };
 		await renderApp("?surface=panel");
-		const banner = await screen.findByRole("region", { name: "Computer control" });
+		const banner = await screen.findByRole("region", { name: "Control del equipo" });
 		expect(banner).toHaveTextContent(/yolo/i);
 	});
 });

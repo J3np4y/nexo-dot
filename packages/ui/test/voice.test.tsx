@@ -176,7 +176,7 @@ describe("the mic in the browser", () => {
 		setSecure(false);
 		render(<Harness initial={withVoice(true)} />);
 		expect(talk()).toBeDisabled();
-		expect(talk()).toHaveAccessibleDescription("Voice needs a secure page (HTTPS or localhost).");
+		expect(talk()).toHaveAccessibleDescription("La voz necesita una página segura (HTTPS o localhost).");
 	});
 
 	it("appears once the accounts list reports voice", () => {
@@ -204,7 +204,7 @@ describe("talking through the daemon", () => {
 		expect(request.mime).toBe("audio/webm;codecs=opus");
 		expect(request.data).toBe(btoa("fake audio"));
 		expect(track.stop).toHaveBeenCalled();
-		expect(screen.getByRole("status", { name: "Voz" })).toHaveTextContent("Transcribing…");
+		expect(screen.getByRole("status", { name: "Voz" })).toHaveTextContent("Transcribiendo…");
 
 		server({ type: "voice_transcript", requestId: request.requestId, text: "remind me at five" });
 		expect(sentOf("send")).toEqual([

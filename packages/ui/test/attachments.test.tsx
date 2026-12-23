@@ -63,7 +63,7 @@ describe("attaching files in the composer", () => {
 			expect.stringContaining("photo.png"),
 		]);
 		expect(chips()[0]?.textContent).toContain("2 KB");
-		await userEvent.click(screen.getByRole("button", { name: "Remove notes.txt" }));
+		await userEvent.click(screen.getByRole("button", { name: "Quitar notes.txt" }));
 		expect(chips()).toHaveLength(1);
 	});
 
@@ -230,7 +230,7 @@ describe("attaching files in the composer", () => {
 		render(<ComposerWith upload={upload} send={send} />);
 		await userEvent.upload(attachInput(), [file("a.txt")]);
 		await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
-		const bar = await screen.findByRole("progressbar", { name: "Uploading a.txt" });
+		const bar = await screen.findByRole("progressbar", { name: "Subiendo a.txt" });
 		expect(bar).toHaveAttribute("value", "0.5");
 		expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled();
 		await act(async () => finish(uploaded(file("a.txt"))));
@@ -267,7 +267,7 @@ describe("attaching files in the composer", () => {
 		const refused = chips().filter((c) => within(c).queryByRole("alert"));
 		expect(refused).toHaveLength(1);
 		expect(refused[0]).toHaveTextContent("f10.txt");
-		expect(refused[0]).toHaveTextContent(/10 files/);
+		expect(refused[0]).toHaveTextContent(/10 por mensaje/);
 		expect(upload).not.toHaveBeenCalled();
 	});
 

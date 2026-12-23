@@ -122,9 +122,9 @@ describe("AccountsPanel", () => {
 	it("shows connected accounts on the first step and signs out", async () => {
 		const send = vi.fn();
 		render(<AccountsPanel auth={mixed()} send={send} dispatch={vi.fn()} openUrl={vi.fn()} />);
-		const connected = screen.getByRole("region", { name: "Connected" });
+		const connected = screen.getByRole("region", { name: "Conectado" });
 		expect(within(connected).getByText("OpenAI")).toBeInTheDocument();
-		await userEvent.click(within(connected).getByRole("button", { name: "Sign out of OpenAI" }));
+		await userEvent.click(within(connected).getByRole("button", { name: "Cerrar sesión de OpenAI" }));
 		expect(send).toHaveBeenCalledWith({ type: "auth_logout", providerId: "openai" });
 	});
 
@@ -136,13 +136,13 @@ describe("AccountsPanel", () => {
 		const list = screen.getByRole("region", { name: "Usar una suscripción" });
 		expect(
 			within(list)
-				.getAllByRole("button", { name: /^Sign in with/ })
+				.getAllByRole("button", { name: /^Iniciar sesión con/ })
 				.map((b) => b.getAttribute("aria-label")),
-		).toEqual(["Sign in with GitHub Copilot", "Sign in with OpenAI (ChatGPT Plus/Pro)"]);
+		).toEqual(["Iniciar sesión con GitHub Copilot", "Iniciar sesión con OpenAI (ChatGPT Plus/Pro)"]);
 		expect(within(list).getByText("OpenAI Codex")).toBeInTheDocument();
 		expect(within(list).getByText("OpenAI (ChatGPT Plus/Pro)")).toHaveClass("provider-plan");
 		expect(within(list).queryByText("Anthropic")).toBeNull();
-		await userEvent.click(within(list).getByRole("button", { name: "Sign in with GitHub Copilot" }));
+		await userEvent.click(within(list).getByRole("button", { name: "Iniciar sesión con GitHub Copilot" }));
 		expect(dispatch).toHaveBeenCalledWith({ type: "auth_started", providerId: "github-copilot" });
 		expect(send).toHaveBeenCalledWith({ type: "auth_login", providerId: "github-copilot", method: "oauth" });
 	});
@@ -156,9 +156,9 @@ describe("AccountsPanel", () => {
 		expect(within(list).queryByText("GitHub Copilot")).toBeNull();
 		await userEvent.type(screen.getByRole("searchbox", { name: "Buscar proveedores" }), "open");
 		expect(within(list).queryByText("Anthropic")).toBeNull();
-		await userEvent.click(within(list).getByRole("button", { name: "Use an API key for OpenAI" }));
+		await userEvent.click(within(list).getByRole("button", { name: "Usar una clave de API para OpenAI" }));
 		expect(send).toHaveBeenCalledWith({ type: "auth_login", providerId: "openai", method: "api_key" });
-		await userEvent.click(screen.getByRole("button", { name: "Back" }));
+		await userEvent.click(screen.getByRole("button", { name: "Volver" }));
 		expect(screen.getByRole("button", { name: /Usar una suscripción/ })).toBeInTheDocument();
 	});
 
@@ -179,7 +179,7 @@ describe("AccountsPanel", () => {
 			},
 		);
 		render(<AccountsPanel auth={s.auth} send={send} dispatch={vi.fn()} openUrl={openUrl} />);
-		await userEvent.click(screen.getByRole("button", { name: "Open the sign-in page" }));
+		await userEvent.click(screen.getByRole("button", { name: "Abrir la página de inicio de sesión" }));
 		expect(openUrl).toHaveBeenCalledWith("https://example.com/a");
 		await userEvent.type(screen.getByPlaceholderText("code"), "abc123");
 		await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
@@ -227,7 +227,7 @@ describe("AccountsPanel", () => {
 		const { rerender } = render(
 			<AccountsPanel auth={s.auth} send={vi.fn()} dispatch={vi.fn()} openUrl={vi.fn()} />,
 		);
-		expect(screen.getByRole("status")).toHaveTextContent("Connected to Anthropic.");
+		expect(screen.getByRole("status")).toHaveTextContent("Conectado a Anthropic.");
 		s = apply(reduce(base(), { type: "auth_started", providerId: "anthropic" }), {
 			type: "auth_done",
 			flowId: "f9",

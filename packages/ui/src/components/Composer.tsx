@@ -35,7 +35,7 @@ export function Composer({
 	const submitting = useRef(false);
 	const dictated = useRef(false);
 	const recording = voice?.phase === "recording";
-	const voiceStatus = voice?.phase === "transcribing" ? "Transcribing…" : voice?.note;
+	const voiceStatus = voice?.phase === "transcribing" ? "Transcribiendo…" : voice?.note;
 
 	// A dictation to review joins what was already typed, and the cursor waits at its end.
 	const draft = voice?.draft;
@@ -168,7 +168,7 @@ export function Composer({
 							max={1}
 							value={voice.level}
 						/>
-						<span className="voice-partial">{voice.partial || "Listening…"}</span>
+						<span className="voice-partial">{voice.partial || "Escuchando…"}</span>
 						<button
 							type="button"
 							role="switch"
@@ -261,7 +261,7 @@ function FileChip({ file, locked, remove }: { file: PendingFile; locked: boolean
 			</span>
 			<span className="chip-size">{formatSize(file.file.size)}</span>
 			{file.progress !== undefined ? (
-				<progress className="chip-progress" aria-label={`Uploading ${name}`} max={1} value={file.progress} />
+				<progress className="chip-progress" aria-label={`Subiendo ${name}`} max={1} value={file.progress} />
 			) : null}
 			{problem ? (
 				<span className="chip-error" role="alert">
@@ -271,7 +271,7 @@ function FileChip({ file, locked, remove }: { file: PendingFile; locked: boolean
 			<button
 				type="button"
 				className="chip-remove"
-				aria-label={`Remove ${name}`}
+				aria-label={`Quitar ${name}`}
 				disabled={locked}
 				onClick={remove}
 			>

@@ -47,7 +47,7 @@ function Harness({ initial, send }: { initial: DotState; send: (m: ClientMessage
 
 async function openPicker(send = vi.fn(), initial = ready) {
 	render(<Harness initial={initial} send={send} />);
-	await userEvent.click(screen.getByRole("button", { name: "Model: GPT-5" }));
+	await userEvent.click(screen.getByRole("button", { name: "Modelo: GPT-5" }));
 	dispatchServer(models);
 	return { send, dialog: screen.getByRole("dialog", { name: "Elegir un modelo" }) };
 }
@@ -59,9 +59,9 @@ describe("set-aside models", () => {
 	it("says how long ago a model failed to answer", async () => {
 		const { sinceText } = await import("../src/components/ModelPicker.tsx");
 		const now = Date.parse("2026-12-03T12:00:00Z");
-		expect(sinceText("2026-12-03T11:59:50Z", now)).toBe("just now");
-		expect(sinceText("2026-12-03T11:40:00Z", now)).toBe("20 min ago");
-		expect(sinceText("2026-12-03T09:00:00Z", now)).toBe("3 h ago");
+		expect(sinceText("2026-12-03T11:59:50Z", now)).toBe("ahora mismo");
+		expect(sinceText("2026-12-03T11:40:00Z", now)).toBe("hace 20 min");
+		expect(sinceText("2026-12-03T09:00:00Z", now)).toBe("hace 3 h");
 	});
 });
 
@@ -82,8 +82,8 @@ describe("tool support", () => {
 				},
 			],
 		} as ServerPayload);
-		expect(option("Alpha")).toHaveTextContent("Alpha" + "Tools");
-		expect(option("Beta")).toHaveTextContent("No tools");
+		expect(option("Alpha")).toHaveTextContent("Alpha" + "Con herramientas");
+		expect(option("Beta")).toHaveTextContent("Sin herramientas");
 		expect(option("Gamma")).not.toHaveTextContent(/tools/i);
 	});
 });
@@ -92,7 +92,7 @@ describe("model picker (S32)", () => {
 	it("shows the current model in a compact chip and opens a list grouped by account, with profiles", async () => {
 		const { send, dialog } = await openPicker();
 		expect(send).toHaveBeenCalledWith({ type: "models_list" });
-		expect(screen.getByRole("button", { name: "Model: GPT-5" })).toHaveAttribute("aria-expanded", "true");
+		expect(screen.getByRole("button", { name: "Modelo: GPT-5" })).toHaveAttribute("aria-expanded", "true");
 		expect(within(dialog).getByRole("searchbox", { name: "Buscar modelos" })).toHaveFocus();
 		const groups = within(dialog).getAllByRole("group");
 		expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual(["OpenAI", "NaN", "Perfiles"]);
@@ -162,7 +162,7 @@ describe("model picker (S32)", () => {
 		window.removeEventListener("keydown", onKey);
 		expect(seen).toEqual([true]);
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Model: GPT-5" })).toHaveFocus();
+		expect(screen.getByRole("button", { name: "Modelo: GPT-5" })).toHaveFocus();
 	});
 
 	it("shows the thinking level only when the current model supports it", async () => {
@@ -187,7 +187,7 @@ describe("model picker (S32)", () => {
 	it("follows the chosen model, says when it waits for the next message, and shows errors inline", async () => {
 		await openPicker(vi.fn(), { ...ready, agentState: "thinking" });
 		dispatchServer({ ...models, next: { provider: "nan", id: "big", name: "NaN Big" } });
-		expect(screen.getByText("NaN Big is used from your next message.")).toBeInTheDocument();
+		expect(screen.getByText("NaN Big se usará a partir de tu próximo mensaje.")).toBeInTheDocument();
 		dispatchServer({ type: "error", code: "model_unavailable", message: "That model is not available." });
 		expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
 			"That model is not available.",
@@ -195,7 +195,7 @@ describe("model picker (S32)", () => {
 		// Inline, not a toast as well.
 		expect(document.querySelector(".notices")).toBeNull();
 		dispatchServer({ ...models, current: { provider: "nan", id: "big", name: "NaN Big", thinking: "low" } });
-		expect(screen.getByRole("button", { name: "Model: NaN Big" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Modelo: NaN Big" })).toBeInTheDocument();
 		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 	});
 });

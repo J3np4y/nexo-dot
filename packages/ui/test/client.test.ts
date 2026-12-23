@@ -141,7 +141,9 @@ describe("useDot.send", () => {
 			handed = result.current.send(message);
 		});
 		expect(handed).toBe(false);
-		expect(result.current.state.notices.at(-1)?.message).toBe("Not connected yet. Try again in a moment.");
+		expect(result.current.state.notices.at(-1)?.message).toBe(
+			"Aún sin conexión. Prueba de nuevo en un momento.",
+		);
 
 		const socket = FakeSocket.all[0];
 		act(() => {

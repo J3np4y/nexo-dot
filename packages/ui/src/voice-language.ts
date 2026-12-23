@@ -6,9 +6,9 @@
 const KEY = "nexo-dot-voice-language";
 
 export const VOICE_LANGUAGES: readonly (readonly [locale: string, label: string])[] = [
-	["", "Automatic (system language)"],
+	["", "Automático (idioma del sistema)"],
 	["es-ES", "Español"],
-	["en-US", "English"],
+	["en-US", "Inglés"],
 	["pt-BR", "Português"],
 	["fr-FR", "Français"],
 	["de-DE", "Deutsch"],

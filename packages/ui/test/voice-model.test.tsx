@@ -79,8 +79,8 @@ describe("local voice model (S30.5)", () => {
 		h.status = { installed: true, bytes: 670_478_772, downloading: false, engine: "parakeet" };
 		render(<VoiceModelEntry />);
 		expect(await screen.findByText("Modelo local (Parakeet). Funciona sin conexión.")).toBeInTheDocument();
-		expect(screen.getByText("Offline")).toHaveClass("chip");
-		expect(screen.queryByText("Built in")).toBeNull();
+		expect(screen.getByText("Local")).toHaveClass("chip");
+		expect(screen.queryByText("Incluido")).toBeNull();
 
 		h.status = { installed: false, downloading: false, engine: "apple" };
 		await userEvent.click(screen.getByRole("button", { name: "Eliminar el modelo local (670 MB)" }));

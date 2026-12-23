@@ -29,7 +29,7 @@ describe("answer outcome", () => {
 			{ type: "message_done", messageId: "m2", text: "", error: "Something went wrong while answering." },
 		);
 		expect(s.messages.map((m) => [m.id, m.text, m.streaming, m.note])).toEqual([
-			["m1", "Half an answer", false, { kind: "stopped", text: "Stopped." }],
+			["m1", "Half an answer", false, { kind: "stopped", text: "Detenido." }],
 			["m2", "", false, { kind: "error", text: "Something went wrong while answering." }],
 		]);
 		expect(s.notices).toEqual([]);
@@ -44,7 +44,7 @@ describe("answer outcome", () => {
 		const { container } = render(<ChatSurface variant="web" state={s} send={vi.fn()} dismiss={vi.fn()} />);
 		const answers = [...container.querySelectorAll(".message-assistant")];
 		expect(answers).toHaveLength(2);
-		expect(answers[0]?.querySelector(".message-note")).toHaveTextContent("Stopped.");
+		expect(answers[0]?.querySelector(".message-note")).toHaveTextContent("Detenido.");
 		expect(answers[0]?.querySelector(".message-note")).toHaveClass("message-note-stopped");
 		expect(answers[0]).toHaveTextContent("Partial");
 		const error = answers[1]?.querySelector(".message-note");

@@ -20,9 +20,9 @@ const ENGINES: Record<VoiceModelStatus["engine"], string> = {
 
 /** The chip names the engine that listens now. */
 const CHIPS: Record<VoiceModelStatus["engine"], string> = {
-	parakeet: "Offline",
+	parakeet: "Local",
 	apple: "macOS",
-	none: "Off",
+	none: "Apagado",
 };
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;

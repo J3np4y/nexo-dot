@@ -93,7 +93,7 @@ describe("AskCard", () => {
 		await userEvent.type(screen.getByPlaceholderText("Name"), "Ada");
 		await userEvent.click(screen.getByRole("button", { name: "Enviar respuesta" }));
 		expect(send).toHaveBeenCalledWith({ type: "ui_response", requestId: "q3", value: "Ada" });
-		await userEvent.click(screen.getByRole("button", { name: "Skip" }));
+		await userEvent.click(screen.getByRole("button", { name: "Omitir" }));
 		expect(send).toHaveBeenLastCalledWith({ type: "ui_response", requestId: "q3", cancelled: true });
 	});
 });
@@ -119,7 +119,7 @@ describe("MessageList", () => {
 			/>,
 		);
 		expect(screen.getByText("good").tagName).toBe("STRONG");
-		const summary = screen.getByRole("button", { name: /Read 2 files · Ran 1 command/ });
+		const summary = screen.getByRole("button", { name: /Leídos: 2 archivos · Ejecutados: 1 comando/ });
 		await userEvent.click(summary);
 		expect(screen.getByText("Read b.md")).toBeInTheDocument();
 		expect(screen.getByText("A command failed")).toBeInTheDocument();

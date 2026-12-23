@@ -72,7 +72,7 @@ export function useAttachments(uploader?: Uploader): AttachmentControls | undefi
 							update(item.id, ({ progress: _progress, ...f }) => ({ ...f, uploaded }));
 						} catch (error) {
 							failed = true;
-							const message = (error as Error).message || "The upload did not work.";
+							const message = (error as Error).message || "No se pudo subir.";
 							update(item.id, ({ progress: _progress, ...f }) => ({ ...f, error: message }));
 							continue;
 						}
@@ -100,15 +100,18 @@ function checkLimits(files: PendingFile[]): PendingFile[] {
 	return files.map(({ refused: _refused, ...item }) => {
 		const size = item.file.size;
 		if (count >= ATTACHMENT_LIMITS.files) {
-			return { ...item, refused: `Too many files: up to ${ATTACHMENT_LIMITS.files} files per message.` };
+			return { ...item, refused: `Demasiados archivos: como máximo ${ATTACHMENT_LIMITS.files} por mensaje.` };
 		}
 		if (size > ATTACHMENT_LIMITS.fileBytes) {
-			return { ...item, refused: `Too large: up to ${formatSize(ATTACHMENT_LIMITS.fileBytes)} per file.` };
+			return {
+				...item,
+				refused: `Demasiado grande: como máximo ${formatSize(ATTACHMENT_LIMITS.fileBytes)} por archivo.`,
+			};
 		}
 		if (bytes + size > ATTACHMENT_LIMITS.messageBytes) {
 			return {
 				...item,
-				refused: `Too large together: up to ${formatSize(ATTACHMENT_LIMITS.messageBytes)} per message.`,
+				refused: `Juntos pesan demasiado: como máximo ${formatSize(ATTACHMENT_LIMITS.messageBytes)} por mensaje.`,
 			};
 		}
 		count++;

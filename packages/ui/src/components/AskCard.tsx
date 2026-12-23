@@ -39,14 +39,14 @@ export function AskCard({ ask, send, pin }: { ask: Ask; send: Send; pin?: PinSta
 				) : null}
 				<PinForm
 					pin={pin ?? { set: true }}
-					action="Allow"
+					action="Permitir"
 					onPin={(value, created) => {
 						if (created) send({ type: "pin_set", pin: value });
 						send({ type: "pin_approve", requestId: ask.requestId, pin: value });
 					}}
 				>
 					<button type="button" onClick={() => answer({ confirmed: false })}>
-						Deny
+						Denegar
 					</button>
 				</PinForm>
 			</section>
@@ -76,7 +76,7 @@ export function AskCard({ ask, send, pin }: { ask: Ask; send: Send; pin?: PinSta
 			{ask.method === "confirm" ? (
 				<div className="ask-options">
 					<button type="button" className="primary" onClick={() => answer({ confirmed: true })}>
-						Yes
+						Sí
 					</button>
 					<button type="button" onClick={() => answer({ confirmed: false })}>
 						No
@@ -112,7 +112,7 @@ export function AskCard({ ask, send, pin }: { ask: Ask; send: Send; pin?: PinSta
 				</form>
 			) : null}
 			<button type="button" className="ask-skip" onClick={() => answer({ cancelled: true })}>
-				Skip
+				Omitir
 			</button>
 		</section>
 	);

@@ -98,7 +98,7 @@ describe("recent history", () => {
 	it("asks for the page before the first message with Show earlier", async () => {
 		const send = vi.fn<(m: ClientMessage) => void>();
 		render(<ChatSurface variant="web" state={history} send={send} dismiss={vi.fn()} />);
-		await userEvent.click(screen.getByRole("button", { name: "Show earlier" }));
+		await userEvent.click(screen.getByRole("button", { name: "Ver anteriores" }));
 		expect(send).toHaveBeenCalledWith({ type: "get_earlier", before: "s0-5" });
 	});
 
@@ -111,7 +111,7 @@ describe("recent history", () => {
 				dismiss={vi.fn()}
 			/>,
 		);
-		expect(screen.queryByRole("button", { name: "Show earlier" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Ver anteriores" })).not.toBeInTheDocument();
 	});
 
 	it("draws one subtle divider where the earlier session ends", () => {
@@ -123,7 +123,7 @@ describe("recent history", () => {
 		const order = [...container.querySelectorAll(".messages > *")].map((el) =>
 			el.matches(".earlier-divider") ? "divider" : el.textContent,
 		);
-		expect(order.slice(0, 5)).toEqual(["Show earlier", "compact", "Compacted.", "divider", "two"]);
+		expect(order.slice(0, 5)).toEqual(["Ver anteriores", "compact", "Compacted.", "divider", "two"]);
 	});
 
 	it("draws no divider when every message is from the current session", () => {

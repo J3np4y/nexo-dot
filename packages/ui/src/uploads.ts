@@ -38,9 +38,9 @@ export function createUploader(info: ConnectionInfo, Xhr: typeof XMLHttpRequest 
 					body = undefined;
 				}
 				if (xhr.status === 200 && body) resolve(body as unknown as UploadedFile);
-				else reject(new Error(typeof body?.message === "string" ? body.message : "The upload did not work."));
+				else reject(new Error(typeof body?.message === "string" ? body.message : "No se pudo subir."));
 			};
-			xhr.onerror = () => reject(new Error("The upload did not work. Check the connection and try again."));
+			xhr.onerror = () => reject(new Error("No se pudo subir. Comprueba la conexión y vuelve a intentarlo."));
 			xhr.send(file);
 		});
 }

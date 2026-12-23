@@ -25,21 +25,21 @@ export interface ComputerControls {
 }
 
 const PERMISSIONS: [ComputerPermission, string][] = [
-	["accessibility", "Accessibility"],
-	["screenRecording", "Screen Recording"],
+	["accessibility", "Accesibilidad"],
+	["screenRecording", "Grabación de pantalla"],
 ];
 
 export const DEBUG_BUILD_NOTE =
-	"Debug builds lose these permissions on every rebuild because macOS ties them to the app's signature; grant them again after updating.";
+	"Las compilaciones de prueba pierden estos permisos cada vez porque macOS los ata a la firma de la app; vuelve a concederlos tras actualizar.";
 /** Names the panic shortcut only when the app registered it; until it says so, only Stop is promised. */
 const yoloNote = (windows: boolean, panicShortcut: boolean) =>
-	`Yolo mode lets the assistant send, pay, delete, and submit without asking you first. It turns itself off after 1 hour or when the app quits; ${panicShortcut ? `Stop and ${windows ? "Alt+Shift+Esc" : "⌥⇧Esc"} still work` : "Stop still works"}.`;
+	`El modo Yolo permite al asistente enviar, pagar, borrar y publicar sin preguntarte antes. Se apaga solo pasada 1 hora o al cerrar la app; ${panicShortcut ? `Detener y ${windows ? "Alt+Shift+Esc" : "⌥⇧Esc"} siguen funcionando` : "Detener sigue funcionando"}.`;
 const WINDOWS_TOO_OLD_NOTE =
-	"Computer control needs Windows 10 version 2004 (build 19041) or newer for screenshots.";
+	"El control del equipo necesita Windows 10 versión 2004 (compilación 19041) o posterior para las capturas.";
 const WINDOWS_UNKNOWN_VERSION_NOTE =
-	"Nexo Dot cannot tell which Windows version this is, so computer control is unavailable: screenshots need Windows 10 version 2004 (build 19041) or newer.";
+	"Nexo Dot no puede saber qué versión de Windows es, así que el control del equipo no está disponible: las capturas necesitan Windows 10 versión 2004 (compilación 19041) o posterior.";
 const NO_IMAGES_NOTE =
-	"The current model does not accept images, so the assistant cannot see your screen. Choose a model that does in Profiles.";
+	"El modelo actual no admite imágenes, así que el asistente no puede ver tu pantalla. Elige en Perfiles uno que sí.";
 
 interface ComputerBannerProps {
 	session: ComputerSession;
@@ -54,21 +54,21 @@ export function ComputerBanner({ session, yolo, stop }: ComputerBannerProps) {
 		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
 	}, []);
-	const left = session.endsAt === undefined ? "" : ` · ${timeLeft(session.endsAt, now)} left`;
+	const left = session.endsAt === undefined ? "" : ` · quedan ${timeLeft(session.endsAt, now)}`;
 	return (
-		<section className="computer-banner" aria-label="Computer control">
+		<section className="computer-banner" aria-label="Control del equipo">
 			<span className="computer-banner-light" aria-hidden="true" />
 			<span>
-				Controlling your {isWindows() ? "PC" : "Mac"}
+				Controlando tu {isWindows() ? "PC" : "Mac"}
 				{left}
 			</span>
 			{yolo ? (
-				<span className="chip computer-yolo-chip" title="Risky actions run without asking you first">
+				<span className="chip computer-yolo-chip" title="Las acciones arriesgadas se hacen sin preguntarte">
 					Yolo
 				</span>
 			) : null}
 			<button type="button" className="primary" onClick={stop}>
-				Stop
+				Detener
 			</button>
 		</section>
 	);
@@ -93,8 +93,8 @@ export function ComputerEntry({ info, controls }: ComputerEntryProps) {
 	return (
 		<li className="computer-entry" aria-labelledby="connector-computer">
 			<div className="provider-name">
-				<b id="connector-computer">Computer</b>
-				<span className="chip connector-connected">Built in</span>
+				<b id="connector-computer">Equipo</b>
+				<span className="chip connector-connected">Incluido</span>
 			</div>
 			{info ? (
 				<>
@@ -103,7 +103,7 @@ export function ComputerEntry({ info, controls }: ComputerEntryProps) {
 				</>
 			) : null}
 			{windows ? (
-				<p className="connector-note">Windows asks for no permission for computer control.</p>
+				<p className="connector-note">Windows no pide ningún permiso para controlar el equipo.</p>
 			) : null}
 			{windows ? null : (
 				<ul className="computer-permissions">
@@ -114,18 +114,18 @@ export function ComputerEntry({ info, controls }: ComputerEntryProps) {
 							<li key={kind} aria-labelledby={id}>
 								<span id={id}>{label}</span>
 								<span className={`chip ${allowed ? "connector-connected" : "connector-needs_setup"}`}>
-									{granted === undefined ? "Checking…" : allowed ? "Allowed" : "Not allowed"}
+									{granted === undefined ? "Comprobando…" : allowed ? "Permitido" : "Sin permiso"}
 								</span>
 								{granted !== undefined && !allowed ? (
 									<button
 										type="button"
 										className="primary"
-										aria-label={`Grant ${label}`}
+										aria-label={`Conceder ${label}`}
 										onClick={() => {
 											requestPermission(kind).then(check, check);
 										}}
 									>
-										Grant
+										Conceder
 									</button>
 								) : null}
 							</li>
@@ -136,7 +136,7 @@ export function ComputerEntry({ info, controls }: ComputerEntryProps) {
 			{windows ? null : (
 				<div className="provider-actions">
 					<button type="button" onClick={check}>
-						Check again
+						Volver a comprobar
 					</button>
 				</div>
 			)}
@@ -148,7 +148,7 @@ export function ComputerEntry({ info, controls }: ComputerEntryProps) {
 				</p>
 			) : null}
 			<div className="computer-yolo">
-				<span id="computer-yolo-label">Yolo mode</span>
+				<span id="computer-yolo-label">Modo Yolo</span>
 				<button
 					type="button"
 					role="switch"

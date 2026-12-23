@@ -23,7 +23,7 @@ type Status =
 	| { kind: "applied" }
 	| { kind: "failed"; reason: string };
 
-function reasonOf(error: unknown, fallback = "Nexo Dot could not change the shortcut."): string {
+function reasonOf(error: unknown, fallback = "Nexo Dot no pudo cambiar el atajo."): string {
 	if (typeof error === "string" && error) return error;
 	if (error instanceof Error && error.message) return error.message;
 	return fallback;
@@ -118,7 +118,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 			},
 			(error: unknown) => {
 				if (!live.current) return;
-				setMemoryReason(reasonOf(error, "Nexo Dot could not change the memory setting."));
+				setMemoryReason(reasonOf(error, "Nexo Dot no pudo cambiar el ajuste de memoria."));
 				setMemoryApplying(false);
 			},
 		);
@@ -202,7 +202,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 				<button
 					type="button"
 					className="link"
-					title={info ? `Default: ${show(info.default)}` : undefined}
+					title={info ? `Predeterminado: ${show(info.default)}` : undefined}
 					disabled={!info || info.shortcut === info.default || applying || recording}
 					onClick={() => info && apply(info.default)}
 				>
@@ -283,8 +283,8 @@ export function SettingsPanel({ close }: { close: () => void }) {
 				{memoryInvalid ? (
 					<>
 						<p className="settings-error" role="alert">
-							{memoryInvalid}. The assistant is not running until this is fixed: set memory to "shared" or
-							"private" in config.json, or choose one here.
+							{memoryInvalid}. El asistente no funcionará hasta arreglarlo: pon la memoria en "shared" o
+							"private" en config.json, o elige una aquí.
 						</p>
 						<div className="shortcut-row">
 							<button type="button" disabled={memoryApplying} onClick={() => applyMemory("shared")}>
