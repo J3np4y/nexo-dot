@@ -51,7 +51,9 @@ export function PinForm({ pin, action, onPin, children }: PinFormProps) {
 					assistant never sees it.
 				</p>
 			)}
-			{pin.locked ? <p className="connector-note">Too many wrong PINs. Try again later.</p> : null}
+			{pin.locked ? (
+				<p className="connector-note">Demasiados intentos de PIN. Vuelve a intentarlo más tarde.</p>
+			) : null}
 			{pin.set ? field("PIN", value, setValue) : field("New PIN", value, setValue)}
 			{pin.set ? null : field("Repeat the PIN", repeat, setRepeat)}
 			{problem ? <p role="alert">{problem}</p> : null}

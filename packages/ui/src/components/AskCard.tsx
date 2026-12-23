@@ -18,7 +18,7 @@ export function AskCard({ ask, send, pin }: { ask: Ask; send: Send; pin?: PinSta
 	if (ask.method === "app") {
 		return (
 			<section ref={card} className="ask-card" aria-label="Esperando tu respuesta en la app">
-				<p className="eyebrow">Needs your answer</p>
+				<p className="eyebrow">Necesita tu respuesta</p>
 				<p className="ask-title">{ask.title}</p>
 				{ask.message ? <p className="connector-note">{ask.message}</p> : null}
 			</section>
@@ -29,7 +29,7 @@ export function AskCard({ ask, send, pin }: { ask: Ask; send: Send; pin?: PinSta
 	if (ask.method === "pin") {
 		return (
 			<section ref={card} className="ask-card" aria-label="El asistente necesita tu respuesta">
-				<p className="eyebrow">Needs your answer</p>
+				<p className="eyebrow">Necesita tu respuesta</p>
 				<p className="ask-title">{ask.title}</p>
 				{ask.message ? (
 					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard.
@@ -55,7 +55,7 @@ export function AskCard({ ask, send, pin }: { ask: Ask; send: Send; pin?: PinSta
 
 	return (
 		<section ref={card} className="ask-card" aria-label="El asistente necesita tu respuesta">
-			<p className="eyebrow">Needs your answer</p>
+			<p className="eyebrow">Necesita tu respuesta</p>
 			<p className="ask-title">{ask.title}</p>
 			{/* The whole text the user approves; long previews scroll inside the card. */}
 			{ask.message ? (

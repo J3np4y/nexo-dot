@@ -98,7 +98,7 @@ describe("AccountsPanel", () => {
 		let s = reduce({ ...base(), auth: mixed() }, { type: "auth_started", providerId: "openai" });
 		s = apply(s, { type: "auth_done", flowId: "f1", providerId: "openai", ok: true });
 		rerender(<AccountsPanel auth={s.auth} send={vi.fn()} dispatch={dispatch} openUrl={vi.fn()} />);
-		await userEvent.click(screen.getByRole("button", { name: "Back to accounts" }));
+		await userEvent.click(screen.getByRole("button", { name: "Volver a las cuentas" }));
 		expect(dispatch).toHaveBeenCalledWith({ type: "accounts", open: true });
 		rerender(
 			<AccountsPanel

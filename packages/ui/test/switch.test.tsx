@@ -59,7 +59,7 @@ const conversations = [
 	{ id: "b.jsonl", title: "Current", updatedAt: "2026-10-08T10:00:00.000Z" },
 	{ id: "a.jsonl", title: "Trip plan", updatedAt: "2026-10-07T10:00:00.000Z" },
 ];
-const QUESTION = "The assistant is still answering. Stop it and open the other conversation?";
+const QUESTION = "El asistente sigue respondiendo. ¿Detenerlo y abrir la otra conversación?";
 
 describe("switching while the assistant answers", () => {
 	it("asks first, and Cancel keeps the running answer", async () => {

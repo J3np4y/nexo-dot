@@ -238,8 +238,8 @@ describe("adding another connector", () => {
 		const send = vi.fn();
 		render(<Harness initial={reduce(ready, { type: "connectors", open: true })} send={send} />);
 		const user = userEvent.setup();
-		await user.click(screen.getByRole("button", { name: "Add another connector" }));
-		await user.type(screen.getByLabelText("What do you want to connect?"), "Jira Cloud");
+		await user.click(screen.getByRole("button", { name: "Añadir otro conector" }));
+		await user.type(screen.getByLabelText("¿Qué quieres conectar?"), "Jira Cloud");
 		await user.click(screen.getByRole("button", { name: "Ask the assistant" }));
 		const message = send.mock.calls.map(([m]) => m as ClientMessage).find((m) => m.type === "send");
 		expect(message).toMatchObject({ type: "send", text: expect.stringContaining("Jira Cloud") });
@@ -303,7 +303,7 @@ describe("importing MCP servers", () => {
 		const { send } = panel(
 			apply(reduce(ready, { type: "connectors", open: true }), { type: "connector_imports", found }),
 		);
-		const list = within(screen.getByRole("region", { name: "Found these servers" }));
+		const list = within(screen.getByRole("region", { name: "Servidores encontrados" }));
 		const stripe = list.getByRole("checkbox", { name: "stripe" });
 		const githubBox = list.getByRole("checkbox", { name: "github" });
 		expect(stripe).not.toBeChecked();
@@ -313,7 +313,7 @@ describe("importing MCP servers", () => {
 		expect(list.getByRole("checkbox", { name: "legacy" })).toBeDisabled();
 		expect(list.getByText(/old SSE transport/)).toBeInTheDocument();
 		expect(list.getByRole("checkbox", { name: "linear" })).toBeDisabled();
-		expect(list.getByText(/Already in your connectors as linear/)).toBeInTheDocument();
+		expect(list.getByText(/Ya figura en tus conectores como linear/)).toBeInTheDocument();
 		const user = userEvent.setup();
 		const importButton = list.getByRole("button", { name: /Import/ });
 		expect(importButton).toBeDisabled();
@@ -345,7 +345,7 @@ describe("importing MCP servers", () => {
 		panel(
 			apply(reduce(ready, { type: "connectors", open: true }), { type: "connector_imports", found: [vault] }),
 		);
-		const list = within(screen.getByRole("region", { name: "Found these servers" }));
+		const list = within(screen.getByRole("region", { name: "Servidores encontrados" }));
 		expect(
 			list.getByText("VAULT_TOKEN: Runs a command on your computer to get this value."),
 		).toBeInTheDocument();
@@ -390,7 +390,7 @@ describe("drafts and imports outside the desktop app (S25.2)", () => {
 				send={send}
 			/>,
 		);
-		const list = within(screen.getByRole("region", { name: "Found these servers" }));
+		const list = within(screen.getByRole("region", { name: "Servidores encontrados" }));
 		await userEvent.setup().click(list.getByRole("checkbox", { name: "stripe" }));
 		expect(list.getByRole("button", { name: /Import/ })).toBeDisabled();
 		expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "connector_import" }));

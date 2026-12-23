@@ -70,7 +70,7 @@ type SwitchMessage = Extract<ClientMessage, { type: "new_conversation" | "open_c
 
 function statusText(state: DotState): string | undefined {
 	if (state.connection === "unauthorized") {
-		return "This access key is not valid anymore. Open the page again from the Nexo Dot menu (Open in browser).";
+		return "La clave de acceso ya no es válida. Vuelve a abrir la página desde el menú de Nexo Dot.";
 	}
 	if (state.connection === "closed") return "Reconectando con el asistente…";
 	if (state.connection === "connecting") return "Connecting…";
@@ -305,7 +305,7 @@ export function ChatSurface({
 			{conversations && showConversations ? (
 				<nav className="conversations" aria-label="Conversaciones anteriores">
 					<p className="eyebrow">Conversaciones</p>
-					{state.conversations.length === 0 ? <p className="muted">No conversations yet.</p> : null}
+					{state.conversations.length === 0 ? <p className="muted">Todavía no hay conversaciones.</p> : null}
 					{state.conversations.map((conversation) => (
 						<div key={conversation.id} className="conversation-row">
 							<button
@@ -387,7 +387,7 @@ export function ChatSurface({
 				{/* In the chat's own flow, so messages start below it instead of sliding under it. */}
 				{needsAccount(state) ? (
 					<div className="onboarding">
-						<p>To start, connect the AI service you use (a subscription or an API key).</p>
+						<p>Para empezar, conecta tu servicio de IA con una suscripción o una clave de API.</p>
 						<button type="button" className="primary" onClick={openAccounts}>
 							Conectar una cuenta de IA
 						</button>
@@ -466,7 +466,7 @@ export function ChatSurface({
 
 			{pendingSwitch ? (
 				<div className="switch-confirm" role="alertdialog" aria-label="¿Detener y cambiar?">
-					<p>The assistant is still answering. Stop it and open the other conversation?</p>
+					<p>El asistente sigue respondiendo. ¿Detenerlo y abrir la otra conversación?</p>
 					<div className="switch-actions">
 						<button
 							type="button"

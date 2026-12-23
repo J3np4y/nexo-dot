@@ -242,7 +242,7 @@ describe("ConnectorsPanel", () => {
 		s = apply(s, { type: "auth_done", flowId: "connector-2", providerId: "notion", ok: true });
 		panel(s);
 		expect(screen.getByRole("status")).toHaveTextContent("Connected to Notion.");
-		expect(screen.getByRole("button", { name: "Back to connectors" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Volver a los conectores" })).toBeInTheDocument();
 	});
 });
 

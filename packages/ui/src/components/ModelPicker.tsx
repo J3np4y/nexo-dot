@@ -154,7 +154,7 @@ export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPi
 				{item.kind === "model" && item.model.tools !== undefined ? (
 					<span className="model-option-detail">{item.model.tools ? "Tools" : "No tools"}</span>
 				) : null}
-				{isCurrent ? <span className="model-option-detail">In use</span> : null}
+				{isCurrent ? <span className="model-option-detail">En uso</span> : null}
 				{!isCurrent && item.kind === "model" && item.model.failedAt ? (
 					<span className="model-option-detail model-option-failed">
 						No answer {sinceText(item.model.failedAt)}
@@ -214,8 +214,8 @@ export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPi
 					{models.next ? (
 						<p className="model-note">{models.next.name} is used from your next message.</p>
 					) : null}
-					{!loaded ? <p className="model-note">Loading models…</p> : null}
-					{loaded && items.length === 0 ? <p className="model-note">No models match.</p> : null}
+					{!loaded ? <p className="model-note">Cargando modelos…</p> : null}
+					{loaded && items.length === 0 ? <p className="model-note">No se encontraron modelos.</p> : null}
 					<div className="model-list" id={`${id}-list`} role="listbox" aria-label="Modelos">
 						{groups.map((group) =>
 							renderGroup(

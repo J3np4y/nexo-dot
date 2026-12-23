@@ -44,22 +44,22 @@ afterEach(() => vi.clearAllMocks());
 describe("local voice model (S30.5)", () => {
 	it("downloads only when asked, showing the size and the progress", async () => {
 		render(<VoiceModelEntry />);
-		expect(await screen.findByText("Using: macOS speech")).toBeInTheDocument();
+		expect(await screen.findByText("Reconocimiento de voz de macOS")).toBeInTheDocument();
 		expect(screen.getByText("macOS")).toHaveClass("chip");
 		expect(h.invoke).not.toHaveBeenCalledWith("voice_model_download", undefined);
 
-		await userEvent.click(screen.getByRole("button", { name: "Download local voice model (487 MB)" }));
+		await userEvent.click(screen.getByRole("button", { name: "Descargar el modelo de voz local (487 MB)" }));
 		expect(h.invoke).toHaveBeenCalledWith("voice_model_download", undefined);
 
 		await emit({ state: "downloading", received: TOTAL / 4, total: TOTAL });
-		expect(screen.getByRole("progressbar", { name: "Downloading the local voice model" })).toHaveAttribute(
+		expect(screen.getByRole("progressbar", { name: "Descargando el modelo de voz local" })).toHaveAttribute(
 			"value",
 			"25",
 		);
-		expect(screen.getByText("Downloading… 25%")).toBeInTheDocument();
+		expect(screen.getByText("Descargando… 25%")).toBeInTheDocument();
 
 		await emit({ state: "verifying" });
-		expect(screen.getByText("Checking and unpacking…")).toBeInTheDocument();
+		expect(screen.getByText("Verificando y descomprimiendo…")).toBeInTheDocument();
 	});
 
 	it("cancels a download", async () => {
@@ -70,29 +70,33 @@ describe("local voice model (S30.5)", () => {
 		h.status = { installed: false, downloading: false, engine: "apple" };
 		await emit({ state: "failed", message: "The download was cancelled." });
 		expect(screen.getByText("The download was cancelled.")).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Download local voice model (487 MB)" })).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Descargar el modelo de voz local (487 MB)" }),
+		).toBeInTheDocument();
 	});
 
 	it("uses the installed model and can remove it", async () => {
 		h.status = { installed: true, bytes: 670_478_772, downloading: false, engine: "parakeet" };
 		render(<VoiceModelEntry />);
-		expect(await screen.findByText("Using: local model (Parakeet), works offline")).toBeInTheDocument();
+		expect(await screen.findByText("Modelo local (Parakeet). Funciona sin conexión.")).toBeInTheDocument();
 		expect(screen.getByText("Offline")).toHaveClass("chip");
 		expect(screen.queryByText("Built in")).toBeNull();
 
 		h.status = { installed: false, downloading: false, engine: "apple" };
-		await userEvent.click(screen.getByRole("button", { name: "Remove local model (670 MB)" }));
+		await userEvent.click(screen.getByRole("button", { name: "Eliminar el modelo local (670 MB)" }));
 		expect(h.invoke).toHaveBeenCalledWith("voice_model_remove", undefined);
 		await emit({ state: "removed" });
-		await waitFor(() => expect(screen.getByText("Using: macOS speech")).toBeInTheDocument());
+		await waitFor(() => expect(screen.getByText("Reconocimiento de voz de macOS")).toBeInTheDocument());
 	});
 
 	it("shows a failed download's reason and offers the download again", async () => {
 		render(<VoiceModelEntry />);
-		await screen.findByText("Using: macOS speech");
+		await screen.findByText("Reconocimiento de voz de macOS");
 		await emit({ state: "failed", message: "The download did not match its checksum." });
 		expect(screen.getByRole("alert")).toHaveTextContent("The download did not match its checksum.");
-		expect(screen.getByRole("button", { name: "Download local voice model (487 MB)" })).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Descargar el modelo de voz local (487 MB)" }),
+		).toBeInTheDocument();
 	});
 
 	it("shows nothing to act on, and does not fail, when the app reports no status", async () => {

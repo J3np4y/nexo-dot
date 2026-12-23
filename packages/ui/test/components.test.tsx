@@ -212,7 +212,9 @@ describe("ChatSurface", () => {
 				dismiss={vi.fn()}
 			/>,
 		);
-		expect(screen.getByRole("status")).toHaveTextContent("Open the page again from the Nexo Dot menu");
+		expect(screen.getByRole("status")).toHaveTextContent(
+			"Vuelve a abrir la página desde el menú de Nexo Dot",
+		);
 	});
 
 	it("shows notices that can be dismissed", () => {

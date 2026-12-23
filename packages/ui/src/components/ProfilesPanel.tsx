@@ -111,7 +111,7 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 						/>
 					) : null}
 					{profiles.list === undefined ? <p className="muted">Loading…</p> : null}
-					{profiles.list?.length === 0 ? <p className="muted">No profiles yet.</p> : null}
+					{profiles.list?.length === 0 ? <p className="muted">Todavía no hay perfiles.</p> : null}
 					<ul className="profile-list">
 						{list.map((profile) => {
 							const inUse = profile.name === profiles.active;
@@ -120,7 +120,7 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 								<li key={profile.name} className={inUse ? "in-use" : undefined}>
 									<div className="profile-name">
 										<b>{profile.name}</b>
-										{inUse ? <span className="chip ok">In use</span> : null}
+										{inUse ? <span className="chip ok">En uso</span> : null}
 									</div>
 									<p className="profile-summary">{summary(profile, profiles.roles, profiles.models)}</p>
 									{deleting ? (
@@ -186,7 +186,7 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 							Nuevo perfil
 						</button>
 						<button type="button" onClick={() => setMode({ kind: "name", action: "save_current" })}>
-							Save my current setup
+							Guardar mi configuración actual
 						</button>
 						{profiles.importable ? (
 							<button type="button" onClick={() => send({ type: "profile_import" })}>

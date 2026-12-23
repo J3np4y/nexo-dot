@@ -244,8 +244,8 @@ export function SettingsPanel({ close }: { close: () => void }) {
 			>
 				<h3 id="settings-voice">Voz de las respuestas</h3>
 				<p className="muted">
-					The voice that reads replies aloud. Natural voices sound less robotic; Automatic picks one for the
-					reply's language.
+					La voz que lee las respuestas en alto. La opción Automática elige una según el idioma de la
+					respuesta.
 				</p>
 				<div className="shortcut-row">
 					<select
@@ -273,12 +273,11 @@ export function SettingsPanel({ close }: { close: () => void }) {
 			<section className="provider-section" aria-labelledby="settings-memory">
 				<h3 id="settings-memory">Memoria</h3>
 				<p className="muted">
-					Turn this on to give the assistant a memory of its own instead of yours: it starts empty and never
-					reads or writes your Engram.
+					La memoria privada empieza vacía y el asistente la guarda por separado de tu Engram.
 				</p>
 				{memoryFailed ? (
 					<p className="settings-error" role="alert">
-						Nexo Dot could not read the memory setting.
+						Nexo Dot no pudo leer el ajuste de memoria.
 					</p>
 				) : null}
 				{memoryInvalid ? (
@@ -319,7 +318,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 			<section className="provider-section" aria-labelledby="settings-voice-language" hidden={isWindows()}>
 				<h3 id="settings-voice-language">Idioma de voz</h3>
 				<p className="muted">
-					The language macOS speech listens in. The local voice model detects it by itself.
+					Idioma del dictado de macOS. El modelo de voz local lo detecta automáticamente.
 				</p>
 				<select
 					aria-label="Idioma de voz"

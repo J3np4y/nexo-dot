@@ -112,7 +112,7 @@ describe("model picker (S32)", () => {
 		await userEvent.clear(screen.getByRole("searchbox", { name: "Buscar modelos" }));
 		await userEvent.type(screen.getByRole("searchbox", { name: "Buscar modelos" }), "zzz");
 		expect(within(list()).queryAllByRole("option")).toEqual([]);
-		expect(screen.getByText("No models match.")).toBeInTheDocument();
+		expect(screen.getByText("No se encontraron modelos.")).toBeInTheDocument();
 	});
 
 	it("selects a model by click, keeping the thinking level when the new model supports it", async () => {

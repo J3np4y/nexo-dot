@@ -107,7 +107,7 @@ describe("profiles state", () => {
 describe("ProfilesPanel", () => {
 	it("lists profiles, marks the one in use, and switches with Use", async () => {
 		const { send } = panel();
-		expect(within(item("quick")).getByText("In use")).toBeInTheDocument();
+		expect(within(item("quick")).getByText("En uso")).toBeInTheDocument();
 		expect(within(item("quick")).queryByRole("button", { name: "Use" })).toBeNull();
 		expect(within(item("quick")).getByRole("button", { name: "Delete" })).toBeDisabled();
 		expect(within(item("deep")).getByText("Main assistant: Fake Model · High")).toBeInTheDocument();
@@ -208,7 +208,7 @@ describe("ProfilesPanel", () => {
 
 	it("saves the current setup under a new name", async () => {
 		const { send } = panel();
-		await userEvent.click(screen.getByRole("button", { name: "Save my current setup" }));
+		await userEvent.click(screen.getByRole("button", { name: "Guardar mi configuración actual" }));
 		await userEvent.type(screen.getByRole("textbox", { name: "Name for your current setup" }), "today");
 		await userEvent.click(screen.getByRole("button", { name: "Save" }));
 		expect(send).toHaveBeenCalledWith({ type: "profile_save_current", name: "today" });

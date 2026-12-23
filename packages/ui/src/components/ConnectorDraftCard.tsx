@@ -27,7 +27,7 @@ export function ConnectorDraftCard({
 
 	return (
 		<section ref={card} className="ask-card connector-draft" aria-label={`Add ${draft.name}?`}>
-			<p className="eyebrow">New connector</p>
+			<p className="eyebrow">Nuevo conector</p>
 			<p className="ask-title">Add {draft.name}?</p>
 			{draft.description ? <p className="connector-note">{draft.description}</p> : null}
 			<dl className="connector-draft-details">
@@ -35,7 +35,7 @@ export function ConnectorDraftCard({
 				<dd>
 					<code>{runs}</code>
 				</dd>
-				<dt>Secrets it needs</dt>
+				<dt>Credenciales que necesita</dt>
 				<dd>
 					{draft.envNames.length > 0
 						? draft.envNames.map((name) => (
@@ -48,7 +48,7 @@ export function ConnectorDraftCard({
 				{draft.needsOAuth ? (
 					<>
 						<dt>Sign-in</dt>
-						<dd>You sign in on the service's own page.</dd>
+						<dd>Inicia sesión en la página del servicio.</dd>
 					</>
 				) : null}
 			</dl>

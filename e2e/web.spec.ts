@@ -108,7 +108,7 @@ test("asks before leaving a running answer, then opens the other conversation wi
 		.click();
 	const dialog = page.getByRole("alertdialog", { name: "¿Detener y cambiar?" });
 	await expect(dialog).toContainText(
-		"The assistant is still answering. Stop it and open the other conversation?",
+		"El asistente sigue respondiendo. ¿Detenerlo y abrir la otra conversación?",
 	);
 	await dialog.getByRole("button", { name: "Detener y cambiar" }).click();
 
@@ -203,8 +203,8 @@ test("opens accounts with /login, offers subscriptions without Claude, and conne
 	await key.fill("sk-e2e-not-real");
 	await accounts.getByRole("button", { name: "Continuar" }).click();
 	await expect(accounts.getByRole("status")).toHaveText("Connected to OpenAI.");
-	// "Back to accounts" returns to the first step, which lists connected accounts.
-	await accounts.getByRole("button", { name: "Back to accounts" }).click();
+	// "Volver a las cuentas" returns to the first step, which lists connected accounts.
+	await accounts.getByRole("button", { name: "Volver a las cuentas" }).click();
 	const signOut = accounts
 		.getByRole("region", { name: "Connected" })
 		.getByRole("button", { name: "Sign out of OpenAI" });
@@ -252,7 +252,7 @@ test("creates a profile with /profiles, edits a role, and switches to it", async
 	await say(page, "/profiles");
 	const profiles = page.getByRole("region", { name: "Perfiles" });
 	await expect(profiles).toBeVisible();
-	await expect(profiles.getByText("No profiles yet.")).toBeVisible();
+	await expect(profiles.getByText("Todavía no hay perfiles.")).toBeVisible();
 	await expect(profiles.getByRole("button", { name: "Import my Gentle Shell profiles" })).toBeHidden();
 
 	await profiles.getByRole("button", { name: "Nuevo perfil" }).click();
@@ -269,7 +269,7 @@ test("creates a profile with /profiles, edits a role, and switches to it", async
 
 	expect(agentCommands()).toEqual([]);
 	await item.getByRole("button", { name: "Use" }).click();
-	await expect(item.getByText("In use")).toBeVisible();
+	await expect(item.getByText("En uso")).toBeVisible();
 	await expect(item.getByRole("button", { name: "Use" })).toBeHidden();
 
 	const roles = { orchestrator: { model: "fake/fake-fast", thinking: "high" } };
@@ -292,7 +292,7 @@ test("creates a profile with /profiles, edits a role, and switches to it", async
 
 	await profiles.getByRole("button", { name: "Cerrar perfiles" }).click();
 	await page.getByRole("button", { name: "Perfiles" }).click();
-	await expect(page.getByRole("region", { name: "Perfiles" }).getByText("In use")).toBeVisible();
+	await expect(page.getByRole("region", { name: "Perfiles" }).getByText("En uso")).toBeVisible();
 });
 
 test("explains a rejected access key", async ({ page }) => {

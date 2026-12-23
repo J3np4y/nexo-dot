@@ -46,7 +46,7 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 
 			{flow ? (
 				<div className="auth-flow">
-					<p className="auth-flow-title">Signing in to {providerName(flow.providerId)}</p>
+					<p className="auth-flow-title">Iniciando sesión en {providerName(flow.providerId)}</p>
 					{flow.events.map((event, i) => (
 						// biome-ignore lint/suspicious/noArrayIndexKey: events are append-only and never reordered
 						<FlowEvent key={`${event.kind}-${i}`} event={event} openUrl={openUrl} />
@@ -78,7 +78,7 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 									dispatch({ type: "accounts", open: true });
 								}}
 							>
-								Back to accounts
+								Volver a las cuentas
 							</button>
 						) : null}
 					</div>
@@ -112,11 +112,13 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 					<div className="method-choices">
 						<button type="button" className="method-choice" onClick={() => setMethod("oauth")}>
 							<b>Usar una suscripción</b>
-							<span>Sign in with a plan you already pay for, like ChatGPT, GitHub Copilot, or Grok.</span>
+							<span>
+								Inicia sesión con una suscripción que ya tengas, como ChatGPT, GitHub Copilot o Grok.
+							</span>
 						</button>
 						<button type="button" className="method-choice" onClick={() => setMethod("api_key")}>
 							<b>Usar una clave de API</b>
-							<span>Paste a key from the provider's website. Works with every service.</span>
+							<span>Pega una clave del sitio del proveedor. Funciona con todos los servicios.</span>
 						</button>
 					</div>
 				</>
@@ -242,10 +244,10 @@ export function FlowEvent({ event, openUrl }: { event: AuthEvent; openUrl: (url:
 		case "device_code":
 			return (
 				<div className="auth-step">
-					<p>Open the page below and enter this code:</p>
+					<p>Abre la página e introduce este código:</p>
 					<code className="device-code">{event.userCode}</code>
 					<button type="button" className="primary" onClick={() => openUrl(event.verificationUri)}>
-						Open the page
+						Abrir la página
 					</button>
 				</div>
 			);
