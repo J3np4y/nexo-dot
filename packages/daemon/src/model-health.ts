@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { ModelsLink } from "./models-link.ts";
 
 /** How long a model that did not answer is set aside. */
 export const SET_ASIDE_MS = 6 * 60 * 60 * 1000;
@@ -22,16 +23,19 @@ export function isAccountFailure(key: string, error: string): boolean {
 
 /**
  * Which models failed to answer lately and which one answered last, kept in a file so a restart
- * does not walk the whole list again. Keys are "provider/id".
+ * does not walk the whole list again. Keys are "provider/id". With Nexo Models installed, it is told
+ * how each one did, and what other apps set aside counts here too.
  */
 export class ModelHealth {
 	private readonly file: string;
 	private readonly now: () => number;
 	private saved: Saved = { failed: {} };
+	private readonly link: ModelsLink | undefined;
 
 	constructor(file: string, now: () => number = Date.now) {
 		this.file = file;
 		this.now = now;
+		this.link = ModelsLink.find(dirname(file), now);
 		try {
 			if (existsSync(file)) {
 				const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<Saved>;
@@ -51,12 +55,12 @@ export class ModelHealth {
 
 	/** When the model, or its whole account, failed, while it is still set aside. */
 	failedAt(key: string): string | undefined {
-		return this.recent(key) ?? this.recent(accountKey(key));
+		return this.recent(key) ?? this.recent(accountKey(key)) ?? this.sharedAt(key);
 	}
 
 	/** True while the account behind the model has no credit: none of its models can answer. */
 	accountAside(key: string): boolean {
-		return this.recent(accountKey(key)) !== undefined;
+		return (this.recent(accountKey(key)) ?? this.link?.asideAt(accountKey(key))) !== undefined;
 	}
 
 	/** Sets aside every model of the key's provider. */
@@ -64,6 +68,16 @@ export class ModelHealth {
 		this.failed(accountKey(key));
 		if (this.saved.lastGood?.startsWith(accountKey(key).slice(0, -1))) delete this.saved.lastGood;
 		this.save();
+	}
+
+	/** When Dot learned that another app set the model, or its whole account, aside. */
+	private sharedAt(key: string): string | undefined {
+		return this.link?.asideAt(key) ?? this.link?.asideAt(accountKey(key));
+	}
+
+	/** Resolves once Models has been told and asked everything so far. */
+	idle(): Promise<void> {
+		return this.link?.idle() ?? Promise.resolve();
 	}
 
 	private recent(key: string): string | undefined {
@@ -76,16 +90,19 @@ export class ModelHealth {
 		if (!this.failedAt(key)) return;
 		delete this.saved.failed[key];
 		delete this.saved.failed[accountKey(key)];
+		this.link?.report(key, true, SET_ASIDE_MS / 60_000);
 		this.save();
 	}
 
 	failed(key: string): void {
+		this.link?.report(key, false, SET_ASIDE_MS / 60_000);
 		this.saved.failed[key] = new Date(this.now()).toISOString();
 		if (this.saved.lastGood === key) delete this.saved.lastGood;
 		this.save();
 	}
 
 	answered(key: string): void {
+		this.link?.report(key, true, SET_ASIDE_MS / 60_000);
 		if (this.saved.lastGood === key && !this.failedAt(key)) return;
 		delete this.saved.failed[key];
 		delete this.saved.failed[accountKey(key)];
@@ -101,9 +118,12 @@ export class ModelHealth {
 		const key = (m: T) => `${m.provider}/${m.id}`;
 		const start = current ? models.findIndex((m) => key(m) === current) + 1 : 0;
 		const rotated = [...models.slice(start), ...models.slice(0, start)];
-		const good = rotated.filter((m) => key(m) === this.saved.lastGood);
-		const fresh = rotated.filter((m) => key(m) !== this.saved.lastGood && !this.failedAt(key(m)));
-		const aside = rotated.filter((m) => key(m) !== this.saved.lastGood && this.failedAt(key(m)));
+		// The last one to answer goes first, unless another app has set it aside since.
+		const { lastGood } = this.saved;
+		const first = lastGood && !this.sharedAt(lastGood) ? lastGood : undefined;
+		const good = rotated.filter((m) => key(m) === first);
+		const fresh = rotated.filter((m) => key(m) !== first && !this.failedAt(key(m)));
+		const aside = rotated.filter((m) => key(m) !== first && this.failedAt(key(m)));
 		return [...good, ...fresh, ...aside];
 	}
 
