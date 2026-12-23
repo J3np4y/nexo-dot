@@ -16,3 +16,5 @@ Rama `feat/ventana-grande`; un solo PR, sin fusionar (publica la app). Tests: `p
 
 ## Log
 - L1. Encargo de la sesión «Coordinación Nexo» con la condición de Óscar: "No quiero que se creen conflictos con Dot el dia que toque actualizarlo".
+- L2 (23/12). Hecho T1-T4. UI y daemon en Vitest en verde (dos pruebas del daemon fallaron una vez y pasaron al repetir), `cargo test` 630 ok, prueba en copia de desarrollo con agente simulado y datos temporales. Las pruebas de navegador (Playwright) no arrancan en este equipo: "Windows stop listener initialization failed: Reparse record path".
+- L3. Enganches en archivos del original: `ChatSurface.tsx` (import y `<ConversationSidebar>`), `main.tsx` (import de la hoja). Riesgo evaluado: medium, sin revisión nativa.
