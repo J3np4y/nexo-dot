@@ -142,33 +142,33 @@ export function SettingsPanel({ close }: { close: () => void }) {
 
 	const applying = status.kind === "applying";
 	return (
-		<section className="accounts settings" aria-label="Settings">
+		<section className="accounts settings" aria-label="Ajustes">
 			<header className="accounts-header">
-				<h2>Settings</h2>
-				<button type="button" className="icon" aria-label="Close settings" onClick={close}>
+				<h2>Ajustes</h2>
+				<button type="button" className="icon" aria-label="Cerrar ajustes" onClick={close}>
 					×
 				</button>
 			</header>
 
 			<section className="provider-section" aria-labelledby="settings-shortcut">
-				<h3 id="settings-shortcut">Keyboard shortcut</h3>
+				<h3 id="settings-shortcut">Atajo de teclado</h3>
 				<p className="muted">Opens and hides the panel from any app.</p>
 				{loadFailed ? (
 					<p className="settings-error" role="alert">
-						Nexo Dot could not read the current shortcut.
+						Nexo Dot no pudo leer el atajo actual.
 					</p>
 				) : null}
 				<div className="shortcut-row">
 					{recording ? (
 						<span ref={prompt} className="shortcut-recording" tabIndex={-1}>
-							Press the new shortcut… Esc cancels.
+							Pulsa el nuevo atajo… Esc cancela.
 						</span>
 					) : (
 						<kbd className="shortcut-keys">{info ? show(info.shortcut) : "…"}</kbd>
 					)}
 					{recording ? (
 						<button type="button" onClick={() => setStatus({ kind: "idle" })}>
-							Cancel
+							Cancelar
 						</button>
 					) : (
 						<button
@@ -217,12 +217,12 @@ export function SettingsPanel({ close }: { close: () => void }) {
 			</section>
 
 			<section className="provider-section" aria-labelledby="settings-opacity">
-				<h3 id="settings-opacity">Window opacity</h3>
+				<h3 id="settings-opacity">Opacidad de la ventana</h3>
 				<p className="muted">How much the panel covers the desktop behind it.</p>
 				<label className="shortcut-row">
 					<input
 						type="range"
-						aria-label="Window opacity"
+						aria-label="Opacidad de la ventana"
 						min={OPACITY_MIN}
 						max={OPACITY_MAX}
 						step={5}
@@ -242,14 +242,14 @@ export function SettingsPanel({ close }: { close: () => void }) {
 				aria-labelledby="settings-voice"
 				hidden={systemVoices.length === 0}
 			>
-				<h3 id="settings-voice">Spoken replies voice</h3>
+				<h3 id="settings-voice">Voz de las respuestas</h3>
 				<p className="muted">
 					The voice that reads replies aloud. Natural voices sound less robotic; Automatic picks one for the
 					reply's language.
 				</p>
 				<div className="shortcut-row">
 					<select
-						aria-label="Spoken replies voice"
+						aria-label="Voz de las respuestas"
 						value={voiceName}
 						onChange={(event) => {
 							setVoiceName(event.target.value);
@@ -317,12 +317,12 @@ export function SettingsPanel({ close }: { close: () => void }) {
 			</section>
 
 			<section className="provider-section" aria-labelledby="settings-voice-language" hidden={isWindows()}>
-				<h3 id="settings-voice-language">Voice language</h3>
+				<h3 id="settings-voice-language">Idioma de voz</h3>
 				<p className="muted">
 					The language macOS speech listens in. The local voice model detects it by itself.
 				</p>
 				<select
-					aria-label="Voice language"
+					aria-label="Idioma de voz"
 					value={language}
 					onChange={(event) => {
 						setLanguage(event.target.value);

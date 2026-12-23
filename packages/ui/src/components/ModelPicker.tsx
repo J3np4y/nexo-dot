@@ -180,22 +180,22 @@ export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPi
 				type="button"
 				className="model-chip"
 				aria-label={`Model: ${shown ?? "not chosen"}`}
-				title="Change the model"
+				title="Cambiar el modelo"
 				aria-haspopup="dialog"
 				aria-expanded={open}
 				disabled={disabled}
 				onClick={toggle}
 			>
-				<span className="model-chip-name">{shown ?? "Choose a model"}</span>
+				<span className="model-chip-name">{shown ?? "Elegir un modelo"}</span>
 				<span aria-hidden="true">▾</span>
 			</button>
 			{open ? (
-				<div className="model-popover" role="dialog" aria-label="Choose a model" onKeyDown={onKeyDown}>
+				<div className="model-popover" role="dialog" aria-label="Elegir un modelo" onKeyDown={onKeyDown}>
 					<input
 						type="search"
 						className="model-search"
-						aria-label="Search models"
-						placeholder="Search models"
+						aria-label="Buscar modelos"
+						placeholder="Buscar modelos"
 						aria-controls={`${id}-list`}
 						aria-activedescendant={items.length > 0 ? optionId(highlighted) : undefined}
 						// biome-ignore lint/a11y/noAutofocus: the popover opens for typing
@@ -216,20 +216,20 @@ export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPi
 					) : null}
 					{!loaded ? <p className="model-note">Loading models…</p> : null}
 					{loaded && items.length === 0 ? <p className="model-note">No models match.</p> : null}
-					<div className="model-list" id={`${id}-list`} role="listbox" aria-label="Models">
+					<div className="model-list" id={`${id}-list`} role="listbox" aria-label="Modelos">
 						{groups.map((group) =>
 							renderGroup(
 								group,
 								items.filter((i) => i.kind === "model" && i.group === group),
 							),
 						)}
-						{profiles.length > 0 ? renderGroup("Profiles", profiles) : null}
+						{profiles.length > 0 ? renderGroup("Perfiles", profiles) : null}
 					</div>
 					{current && thinking ? (
 						<label className="model-thinking">
-							<span>Thinking</span>
+							<span>Razonamiento</span>
 							<select
-								aria-label="Thinking"
+								aria-label="Razonamiento"
 								value={current.thinking ?? ""}
 								onChange={(event) =>
 									send({

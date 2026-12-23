@@ -71,13 +71,13 @@ export function ConnectorsPanel({
 		flow?.flowId?.startsWith("connector-setup-") && flow.events.every((event) => event.kind === "progress");
 
 	return (
-		<section className="accounts connectors" aria-label="Connectors">
+		<section className="accounts connectors" aria-label="Conectores">
 			<header className="accounts-header">
-				<h2>Connectors</h2>
+				<h2>Conectores</h2>
 				<button
 					type="button"
 					className="icon"
-					aria-label="Close connectors"
+					aria-label="Cerrar conectores"
 					onClick={() => dispatch({ type: "connectors", open: false })}
 				>
 					×
@@ -112,7 +112,7 @@ export function ConnectorsPanel({
 								type="button"
 								onClick={() => send({ type: "auth_reply", flowId: flow.flowId ?? "", cancelled: true })}
 							>
-								Cancel
+								Cancelar
 							</button>
 						) : null}
 						{flow.done ? (
@@ -262,7 +262,7 @@ function ConnectorGuideView({ connector: c, openUrl, back, next, canChange }: Co
 					Back
 				</button>
 				<button type="button" className="primary" disabled={!canChange} onClick={next}>
-					Continue
+					Continuar
 				</button>
 			</div>
 		</section>
@@ -297,7 +297,7 @@ function AddAnother({ ask, cancel }: { ask: (what: string) => void; cancel: () =
 					Ask the assistant
 				</button>
 				<button type="button" onClick={cancel}>
-					Cancel
+					Cancelar
 				</button>
 			</div>
 		</form>

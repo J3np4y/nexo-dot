@@ -17,7 +17,7 @@ export function AskCard({ ask, send, pin }: { ask: Ask; send: Send; pin?: PinSta
 	// The desktop app asks this one in a native dialog (S25.3); here it only shows that it waits.
 	if (ask.method === "app") {
 		return (
-			<section ref={card} className="ask-card" aria-label="Waiting for your answer in the app">
+			<section ref={card} className="ask-card" aria-label="Esperando tu respuesta en la app">
 				<p className="eyebrow">Needs your answer</p>
 				<p className="ask-title">{ask.title}</p>
 				{ask.message ? <p className="connector-note">{ask.message}</p> : null}
@@ -28,12 +28,12 @@ export function AskCard({ ask, send, pin }: { ask: Ask; send: Send; pin?: PinSta
 	// On a server, an approval is allowed with the web PIN (S25.8); declining needs none.
 	if (ask.method === "pin") {
 		return (
-			<section ref={card} className="ask-card" aria-label="The assistant needs your answer">
+			<section ref={card} className="ask-card" aria-label="El asistente necesita tu respuesta">
 				<p className="eyebrow">Needs your answer</p>
 				<p className="ask-title">{ask.title}</p>
 				{ask.message ? (
 					// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard.
-					<section className="ask-message" aria-label="Details" tabIndex={0}>
+					<section className="ask-message" aria-label="Detalles" tabIndex={0}>
 						{ask.message}
 					</section>
 				) : null}
@@ -54,13 +54,13 @@ export function AskCard({ ask, send, pin }: { ask: Ask; send: Send; pin?: PinSta
 	}
 
 	return (
-		<section ref={card} className="ask-card" aria-label="The assistant needs your answer">
+		<section ref={card} className="ask-card" aria-label="El asistente necesita tu respuesta">
 			<p className="eyebrow">Needs your answer</p>
 			<p className="ask-title">{ask.title}</p>
 			{/* The whole text the user approves; long previews scroll inside the card. */}
 			{ask.message ? (
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard.
-				<section className="ask-message" aria-label="Details" tabIndex={0}>
+				<section className="ask-message" aria-label="Detalles" tabIndex={0}>
 					{ask.message}
 				</section>
 			) : null}
@@ -107,7 +107,7 @@ export function AskCard({ ask, send, pin }: { ask: Ask; send: Send; pin?: PinSta
 						/>
 					)}
 					<button type="submit" className="primary">
-						Send answer
+						Enviar respuesta
 					</button>
 				</form>
 			) : null}
