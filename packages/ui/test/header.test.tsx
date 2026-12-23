@@ -37,12 +37,12 @@ function Harness({ initial, send }: { initial: DotState; send: (m: ClientMessage
 	);
 }
 
-const box = () => screen.getByRole("textbox", { name: "Message" });
+const box = () => screen.getByRole("textbox", { name: "Mensaje" });
 
 describe("header icons", () => {
 	it("uses one set of 18 px stroke SVG icons with names and tooltips instead of text glyphs", () => {
 		const { container } = render(<Harness initial={ready} send={vi.fn()} />);
-		const names = ["New conversation", "More", "Hide"];
+		const names = ["Nueva conversación", "Más", "Ocultar"];
 		for (const name of names) {
 			const button = screen.getByRole("button", { name });
 			expect(button).toHaveAttribute("title", name);
@@ -65,8 +65,8 @@ describe("header icons", () => {
 
 	it("shows no Hide button in the browser", () => {
 		render(<ChatSurface variant="web" state={ready} send={vi.fn()} dismiss={vi.fn()} />);
-		expect(screen.queryByRole("button", { name: "Hide" })).not.toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Profiles" })).toHaveAttribute("title", "Profiles");
+		expect(screen.queryByRole("button", { name: "Ocultar" })).not.toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Perfiles" })).toHaveAttribute("title", "Perfiles");
 	});
 });
 
@@ -75,24 +75,24 @@ describe("typing closes open options", () => {
 		const send = vi.fn();
 		render(<Harness initial={ready} send={send} />);
 
-		await userEvent.click(screen.getByRole("button", { name: "Conversations" }));
-		expect(screen.getByRole("navigation", { name: "Earlier conversations" })).toBeInTheDocument();
+		await userEvent.click(screen.getByRole("button", { name: "Conversaciones" }));
+		expect(screen.getByRole("navigation", { name: "Conversaciones anteriores" })).toBeInTheDocument();
 		await userEvent.type(box(), "h");
-		expect(screen.queryByRole("navigation", { name: "Earlier conversations" })).not.toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Conversations" })).toHaveAttribute("aria-expanded", "false");
+		expect(screen.queryByRole("navigation", { name: "Conversaciones anteriores" })).not.toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Conversaciones" })).toHaveAttribute("aria-expanded", "false");
 		expect(box()).toHaveValue("h");
 
 		await userEvent.clear(box());
-		await userEvent.click(screen.getByRole("button", { name: "Accounts" }));
-		expect(screen.getByRole("region", { name: "Accounts" })).toBeInTheDocument();
+		await userEvent.click(screen.getByRole("button", { name: "Cuentas" }));
+		expect(screen.getByRole("region", { name: "Cuentas" })).toBeInTheDocument();
 		await userEvent.type(box(), "hi");
-		expect(screen.queryByRole("region", { name: "Accounts" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("region", { name: "Cuentas" })).not.toBeInTheDocument();
 
 		await userEvent.clear(box());
-		await userEvent.click(screen.getByRole("button", { name: "Profiles" }));
-		expect(screen.getByRole("region", { name: "Profiles" })).toBeInTheDocument();
+		await userEvent.click(screen.getByRole("button", { name: "Perfiles" }));
+		expect(screen.getByRole("region", { name: "Perfiles" })).toBeInTheDocument();
 		await userEvent.type(box(), "x");
-		expect(screen.queryByRole("region", { name: "Profiles" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("region", { name: "Perfiles" })).not.toBeInTheDocument();
 		expect(box()).toHaveValue("x");
 		expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "send" }));
 	});
@@ -100,12 +100,12 @@ describe("typing closes open options", () => {
 	it("leaves an option opened while text is already typed until the box is emptied and typing starts again", async () => {
 		render(<Harness initial={ready} send={vi.fn()} />);
 		await userEvent.type(box(), "draft");
-		await userEvent.click(screen.getByRole("button", { name: "Profiles" }));
+		await userEvent.click(screen.getByRole("button", { name: "Perfiles" }));
 		await userEvent.type(box(), " more");
-		expect(screen.getByRole("region", { name: "Profiles" })).toBeInTheDocument();
+		expect(screen.getByRole("region", { name: "Perfiles" })).toBeInTheDocument();
 		await userEvent.clear(box());
 		await userEvent.type(box(), "n");
-		expect(screen.queryByRole("region", { name: "Profiles" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("region", { name: "Perfiles" })).not.toBeInTheDocument();
 	});
 
 	it("keeps accounts open while a sign-in waits for the user's answer, but still closes the list", async () => {
@@ -116,19 +116,19 @@ describe("typing closes open options", () => {
 			prompt: { flowId: "f1", kind: "secret", message: "Paste your API key" },
 		});
 		render(<Harness initial={s} send={vi.fn()} />);
-		await userEvent.click(screen.getByRole("button", { name: "Conversations" }));
+		await userEvent.click(screen.getByRole("button", { name: "Conversaciones" }));
 		await userEvent.type(box(), "o");
-		expect(screen.getByRole("region", { name: "Accounts" })).toBeInTheDocument();
+		expect(screen.getByRole("region", { name: "Cuentas" })).toBeInTheDocument();
 		expect(screen.getByText("Paste your API key")).toBeInTheDocument();
-		expect(screen.queryByRole("navigation", { name: "Earlier conversations" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("navigation", { name: "Conversaciones anteriores" })).not.toBeInTheDocument();
 	});
 
 	it("closes accounts when a sign-in has no question showing", async () => {
 		let s = reduce(ready, { type: "accounts", open: true });
 		s = reduce(s, { type: "auth_started", providerId: "openai" });
 		render(<Harness initial={s} send={vi.fn()} />);
-		expect(screen.getByRole("region", { name: "Accounts" })).toBeInTheDocument();
+		expect(screen.getByRole("region", { name: "Cuentas" })).toBeInTheDocument();
 		await userEvent.type(box(), "o");
-		expect(screen.queryByRole("region", { name: "Accounts" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("region", { name: "Cuentas" })).not.toBeInTheDocument();
 	});
 });

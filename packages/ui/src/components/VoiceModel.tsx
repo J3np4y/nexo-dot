@@ -91,7 +91,7 @@ export function VoiceModelEntry() {
 	return (
 		<li className="computer-entry" aria-labelledby="connector-voice">
 			<div className="provider-name">
-				<b id="connector-voice">Voice</b>
+				<b id="connector-voice">Voz</b>
 				{status ? <span className="chip connector-connected">{CHIPS[status.engine]}</span> : null}
 			</div>
 			{status ? <p className="connector-note">{ENGINES[status.engine]}</p> : null}
@@ -104,7 +104,7 @@ export function VoiceModelEntry() {
 					<progress aria-label="Downloading the local voice model" max={100} value={progress.percent} />
 					<span>Downloading… {progress.percent}%</span>
 					<button type="button" onClick={() => act(cancelVoiceModel)}>
-						Cancel
+						Cancelar
 					</button>
 				</div>
 			) : progress?.kind === "verifying" ? (

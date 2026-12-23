@@ -37,20 +37,20 @@ describe("one continuous chat", () => {
 		const { container } = render(
 			<ChatSurface variant="panel" state={single} send={vi.fn()} dismiss={vi.fn()} onHide={vi.fn()} />,
 		);
-		expect(screen.queryByRole("button", { name: "New conversation" })).not.toBeInTheDocument();
-		expect(screen.queryByRole("button", { name: "Conversations" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Nueva conversación" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Conversaciones" })).not.toBeInTheDocument();
 		expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Nexo Dot");
 		expect(container.querySelector(".chat-header .dot-glyph")).not.toBeNull();
-		for (const name of ["Accounts", "Profiles", "Hide"]) {
+		for (const name of ["Cuentas", "Perfiles", "Ocultar"]) {
 			expect(screen.getByRole("button", { name })).toBeInTheDocument();
 		}
 	});
 
 	it("brings the conversations back when the flag is on", () => {
 		render(<ChatSurface variant="web" state={withList} send={vi.fn()} dismiss={vi.fn()} />);
-		expect(screen.getByRole("button", { name: "New conversation" })).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Conversations" })).toBeInTheDocument();
-		expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("New conversation");
+		expect(screen.getByRole("button", { name: "Nueva conversación" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Conversaciones" })).toBeInTheDocument();
+		expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Nueva conversación");
 	});
 });
 
@@ -118,8 +118,8 @@ describe("recent history", () => {
 		const { container } = render(
 			<ChatSurface variant="web" state={history} send={vi.fn()} dismiss={vi.fn()} />,
 		);
-		expect(screen.getAllByRole("separator", { name: "Earlier messages" })).toHaveLength(1);
-		expect(container.querySelector(".earlier-divider")).toHaveTextContent("Earlier messages");
+		expect(screen.getAllByRole("separator", { name: "Mensajes anteriores" })).toHaveLength(1);
+		expect(container.querySelector(".earlier-divider")).toHaveTextContent("Mensajes anteriores");
 		const order = [...container.querySelectorAll(".messages > *")].map((el) =>
 			el.matches(".earlier-divider") ? "divider" : el.textContent,
 		);
@@ -129,7 +129,7 @@ describe("recent history", () => {
 	it("draws no divider when every message is from the current session", () => {
 		const s = apply(single, { type: "history", messages: [turn("s0-1", "user", "hi")] });
 		render(<ChatSurface variant="web" state={s} send={vi.fn()} dismiss={vi.fn()} />);
-		expect(screen.queryByRole("separator", { name: "Earlier messages" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("separator", { name: "Mensajes anteriores" })).not.toBeInTheDocument();
 	});
 });
 

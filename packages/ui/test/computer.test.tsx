@@ -166,7 +166,7 @@ describe("registering the helper (S24.7, L61)", () => {
 		h.tauri = false;
 		h.state = connectorsOpen([notion, computerEntry()]);
 		await renderApp("?#token=web-key");
-		await screen.findByRole("region", { name: "Connectors" });
+		await screen.findByRole("region", { name: "Conectores" });
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(screen.queryByText("Computer")).toBeNull();
 		expect(screen.getByText("Notion")).toBeInTheDocument();

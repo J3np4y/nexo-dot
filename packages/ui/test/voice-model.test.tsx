@@ -65,7 +65,7 @@ describe("local voice model (S30.5)", () => {
 	it("cancels a download", async () => {
 		h.status = { installed: false, downloading: true, received: 10, total: TOTAL, engine: "apple" };
 		render(<VoiceModelEntry />);
-		await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+		await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
 		expect(h.invoke).toHaveBeenCalledWith("voice_model_cancel", undefined);
 		h.status = { installed: false, downloading: false, engine: "apple" };
 		await emit({ state: "failed", message: "The download was cancelled." });
@@ -100,7 +100,7 @@ describe("local voice model (S30.5)", () => {
 		render(<VoiceModelEntry />);
 		await waitFor(() => expect(h.invoke).toHaveBeenCalledWith("voice_model_status", undefined));
 		expect(screen.queryByRole("button")).toBeNull();
-		expect(screen.getByText("Voice")).toBeInTheDocument();
+		expect(screen.getByText("Voz")).toBeInTheDocument();
 	});
 
 	it("appears in Connectors only when the desktop app offers it", () => {
@@ -111,9 +111,9 @@ describe("local voice model (S30.5)", () => {
 			openUrl: () => {},
 		};
 		const { unmount } = render(<ConnectorsPanel {...props} />);
-		expect(screen.queryByText("Voice")).toBeNull();
+		expect(screen.queryByText("Voz")).toBeNull();
 		unmount();
 		render(<ConnectorsPanel {...props} voiceModel />);
-		expect(screen.getByText("Voice")).toBeInTheDocument();
+		expect(screen.getByText("Voz")).toBeInTheDocument();
 	});
 });

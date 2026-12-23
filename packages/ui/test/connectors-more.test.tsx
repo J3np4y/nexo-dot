@@ -197,7 +197,7 @@ describe("guided connectors", () => {
 		await user.click(guide.getByRole("button", { name: "Back" }));
 		expect(screen.queryByRole("region", { name: "Set up Slack" })).toBeNull();
 		await user.click(screen.getByRole("button", { name: "Connect Discord" }));
-		await user.click(screen.getByRole("button", { name: "Continue" }));
+		await user.click(screen.getByRole("button", { name: "Continuar" }));
 		expect(send).toHaveBeenCalledWith({ type: "connector_connect", connectorId: "discord" });
 	});
 
@@ -243,7 +243,7 @@ describe("adding another connector", () => {
 		await user.click(screen.getByRole("button", { name: "Ask the assistant" }));
 		const message = send.mock.calls.map(([m]) => m as ClientMessage).find((m) => m.type === "send");
 		expect(message).toMatchObject({ type: "send", text: expect.stringContaining("Jira Cloud") });
-		expect(screen.queryByRole("region", { name: "Connectors" })).toBeNull();
+		expect(screen.queryByRole("region", { name: "Conectores" })).toBeNull();
 	});
 
 	it("shows the assistant's draft as a card with every detail; approving opens its setup", async () => {
@@ -257,7 +257,7 @@ describe("adding another connector", () => {
 		const user = userEvent.setup();
 		await user.click(card.getByRole("button", { name: "Add GitHub" }));
 		expect(send).toHaveBeenCalledWith({ type: "connector_draft_reply", draftId: "d1", approve: true });
-		expect(screen.getByRole("region", { name: "Connectors" })).toBeInTheDocument();
+		expect(screen.getByRole("region", { name: "Conectores" })).toBeInTheDocument();
 	});
 
 	it("declines a draft, and drops the card when it is resolved anywhere", async () => {

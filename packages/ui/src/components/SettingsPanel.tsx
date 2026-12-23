@@ -152,7 +152,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 
 			<section className="provider-section" aria-labelledby="settings-shortcut">
 				<h3 id="settings-shortcut">Atajo de teclado</h3>
-				<p className="muted">Opens and hides the panel from any app.</p>
+				<p className="muted">Abre y oculta el panel desde cualquier app.</p>
 				{loadFailed ? (
 					<p className="settings-error" role="alert">
 						Nexo Dot no pudo leer el atajo actual.
@@ -177,18 +177,18 @@ export function SettingsPanel({ close }: { close: () => void }) {
 							disabled={!info || applying}
 							onClick={() => setStatus({ kind: "recording" })}
 						>
-							Change
+							Cambiar
 						</button>
 					)}
 				</div>
 				{status.kind === "applying" ? (
 					<p className="muted" role="status">
-						Applying {show(status.shortcut)}…
+						Aplicando {show(status.shortcut)}…
 					</p>
 				) : null}
 				{status.kind === "applied" ? (
 					<p className="settings-ok" role="status">
-						Saved. It works right away.
+						Guardado. El atajo ya funciona.
 					</p>
 				) : null}
 				{status.kind === "failed" ? (
@@ -197,7 +197,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 					</p>
 				) : null}
 				<p className="settings-hint muted">
-					Use at least one modifier key ({mac ? "⌘ ⌥ ⌃ ⇧" : "Super, Alt, Ctrl, Shift"}), or a function key.
+					Usa al menos un modificador ({mac ? "⌘ ⌥ ⌃ ⇧" : "Super, Alt, Ctrl, Shift"}) o una tecla de función.
 				</p>
 				<button
 					type="button"
@@ -206,7 +206,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 					disabled={!info || info.shortcut === info.default || applying || recording}
 					onClick={() => info && apply(info.default)}
 				>
-					Reset to default
+					Restablecer el atajo
 				</button>
 			</section>
 
@@ -218,7 +218,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 
 			<section className="provider-section" aria-labelledby="settings-opacity">
 				<h3 id="settings-opacity">Opacidad de la ventana</h3>
-				<p className="muted">How much the panel covers the desktop behind it.</p>
+				<p className="muted">Regula cuánto se ve el escritorio detrás del panel.</p>
 				<label className="shortcut-row">
 					<input
 						type="range"
@@ -257,7 +257,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 							tryVoice(event.target.value);
 						}}
 					>
-						<option value="">Automatic</option>
+						<option value="">Automática</option>
 						{systemVoices.map((v) => (
 							<option key={v.name} value={v.name}>
 								{v.name} ({v.lang})
@@ -265,13 +265,13 @@ export function SettingsPanel({ close }: { close: () => void }) {
 						))}
 					</select>
 					<button type="button" disabled={!voiceName} onClick={() => tryVoice(voiceName)}>
-						Try
+						Probar
 					</button>
 				</div>
 			</section>
 
 			<section className="provider-section" aria-labelledby="settings-memory">
-				<h3 id="settings-memory">Memory</h3>
+				<h3 id="settings-memory">Memoria</h3>
 				<p className="muted">
 					Turn this on to give the assistant a memory of its own instead of yours: it starts empty and never
 					reads or writes your Engram.
@@ -289,10 +289,10 @@ export function SettingsPanel({ close }: { close: () => void }) {
 						</p>
 						<div className="shortcut-row">
 							<button type="button" disabled={memoryApplying} onClick={() => applyMemory("shared")}>
-								Use shared memory
+								Usar la memoria compartida
 							</button>
 							<button type="button" disabled={memoryApplying} onClick={() => applyMemory("private")}>
-								Use private memory
+								Usar una memoria privada
 							</button>
 						</div>
 					</>
@@ -306,7 +306,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 							disabled={memory === undefined || memoryApplying}
 							onChange={(event) => applyMemory(event.target.checked ? "private" : "shared")}
 						/>
-						<span>Private memory</span>
+						<span>Memoria privada</span>
 					</label>
 				)}
 				{memoryReason ? (
