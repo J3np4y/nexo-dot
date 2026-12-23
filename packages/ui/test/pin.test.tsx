@@ -62,23 +62,23 @@ describe("connector changes in the web page", () => {
 	it("stay locked with the reason when the server has no PIN mode", () => {
 		render(<Web initial={open()} send={vi.fn()} />);
 		expect(screen.getByText(APP_REQUIRED)).toBeInTheDocument();
-		expect(screen.getByRole("radio", { name: "Leer y enviar" })).toBeDisabled();
+		expect(screen.getByRole("radio", { name: "Read and send" })).toBeDisabled();
 	});
 
 	it("create the PIN on first use, then send the change with it", async () => {
 		const send = vi.fn();
 		render(<Web initial={open({ set: false })} send={send} />);
 		expect(screen.queryByText(APP_REQUIRED)).toBeNull();
-		await userEvent.click(screen.getByRole("radio", { name: "Leer y enviar" }));
-		const dialog = screen.getByRole("dialog", { name: "Crea un PIN" });
-		await userEvent.type(within(dialog).getByLabelText("PIN nuevo"), PIN);
-		await userEvent.type(within(dialog).getByLabelText("Repite el PIN"), "000000");
-		await userEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
-		expect(within(dialog).getByRole("alert")).toHaveTextContent("Los dos PIN no coinciden.");
+		await userEvent.click(screen.getByRole("radio", { name: "Read and send" }));
+		const dialog = screen.getByRole("dialog", { name: "Create a PIN" });
+		await userEvent.type(within(dialog).getByLabelText("New PIN"), PIN);
+		await userEvent.type(within(dialog).getByLabelText("Repeat the PIN"), "000000");
+		await userEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
+		expect(within(dialog).getByRole("alert")).toHaveTextContent("The two PINs are different.");
 		expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "pin_set" }));
-		await userEvent.clear(within(dialog).getByLabelText("Repite el PIN"));
-		await userEvent.type(within(dialog).getByLabelText("Repite el PIN"), PIN);
-		await userEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
+		await userEvent.clear(within(dialog).getByLabelText("Repeat the PIN"));
+		await userEvent.type(within(dialog).getByLabelText("Repeat the PIN"), PIN);
+		await userEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
 		expect(send.mock.calls.map(([m]) => m)).toEqual(
 			expect.arrayContaining([
 				{ type: "pin_set", pin: PIN },
@@ -95,12 +95,12 @@ describe("connector changes in the web page", () => {
 	it("ask for the PIN once it is set, and can be cancelled", async () => {
 		const send = vi.fn();
 		render(<Web initial={open({ set: true })} send={send} />);
-		await userEvent.click(screen.getByRole("radio", { name: "Leer y enviar" }));
-		const dialog = screen.getByRole("dialog", { name: "Introduce tu PIN" });
-		expect(within(dialog).getByText(/Cambiar Notion a leer y enviar/)).toBeInTheDocument();
-		await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+		await userEvent.click(screen.getByRole("radio", { name: "Read and send" }));
+		const dialog = screen.getByRole("dialog", { name: "Enter your PIN" });
+		expect(within(dialog).getByText(/Switch Notion to read and send/)).toBeInTheDocument();
+		await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 		expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "pin_command" }));
-		await userEvent.click(screen.getByRole("radio", { name: "Leer y enviar" }));
+		await userEvent.click(screen.getByRole("radio", { name: "Read and send" }));
 		await userEvent.type(screen.getByLabelText("PIN"), `${PIN}{Enter}`);
 		expect(send).toHaveBeenCalledWith({
 			type: "pin_command",
@@ -124,18 +124,18 @@ describe("an approval in the web page", () => {
 		render(<AskCard ask={ask} send={send} pin={{ set: true }} />);
 		expect(screen.getByText(/title: Plan/)).toBeInTheDocument();
 		await userEvent.type(screen.getByLabelText("PIN"), PIN);
-		await userEvent.click(screen.getByRole("button", { name: "Permitir" }));
+		await userEvent.click(screen.getByRole("button", { name: "Allow" }));
 		expect(send).toHaveBeenCalledWith({ type: "pin_approve", requestId: "pin-1", pin: PIN });
-		await userEvent.click(screen.getByRole("button", { name: "Denegar" }));
+		await userEvent.click(screen.getByRole("button", { name: "Deny" }));
 		expect(send).toHaveBeenCalledWith({ type: "ui_response", requestId: "pin-1", confirmed: false });
 	});
 
 	it("creates the PIN first when there is none yet", async () => {
 		const send = vi.fn();
 		render(<AskCard ask={ask} send={send} pin={{ set: false }} />);
-		await userEvent.type(screen.getByLabelText("PIN nuevo"), PIN);
-		await userEvent.type(screen.getByLabelText("Repite el PIN"), PIN);
-		await userEvent.click(screen.getByRole("button", { name: "Permitir" }));
+		await userEvent.type(screen.getByLabelText("New PIN"), PIN);
+		await userEvent.type(screen.getByLabelText("Repeat the PIN"), PIN);
+		await userEvent.click(screen.getByRole("button", { name: "Allow" }));
 		expect(send.mock.calls.map(([m]) => m)).toEqual([
 			{ type: "pin_set", pin: PIN },
 			{ type: "pin_approve", requestId: "pin-1", pin: PIN },

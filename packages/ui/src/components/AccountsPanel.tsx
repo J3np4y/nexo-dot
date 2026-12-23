@@ -28,36 +28,36 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 	const providerName = (id: string) => auth.providers?.find((p) => p.id === id)?.name ?? id;
 
 	return (
-		<section className="accounts" aria-label="Cuentas">
+		<section className="accounts" aria-label="Accounts">
 			<header className="accounts-header">
-				<h2>Cuentas</h2>
+				<h2>Accounts</h2>
 				<button
 					type="button"
 					className="icon"
-					aria-label="Cerrar cuentas"
+					aria-label="Close accounts"
 					onClick={() => dispatch({ type: "accounts", open: false })}
 				>
 					×
 				</button>
 			</header>
 			<p className="muted">
-				Conecta el servicio de IA que ya pagas o pega una clave de API. Tu sesión se queda en este equipo.
+				Connect the AI service you already pay for, or paste an API key. Your sign-in stays on this computer.
 			</p>
 
 			{flow ? (
 				<div className="auth-flow">
-					<p className="auth-flow-title">Iniciando sesión en {providerName(flow.providerId)}</p>
+					<p className="auth-flow-title">Signing in to {providerName(flow.providerId)}</p>
 					{flow.events.map((event, i) => (
 						// biome-ignore lint/suspicious/noArrayIndexKey: events are append-only and never reordered
 						<FlowEvent key={`${event.kind}-${i}`} event={event} openUrl={openUrl} />
 					))}
 					{flow.prompt ? <FlowPrompt key={flow.prompt.message} prompt={flow.prompt} send={send} /> : null}
-					{busy && !flow.prompt && flow.events.length === 0 ? <p className="muted">Iniciando…</p> : null}
+					{busy && !flow.prompt && flow.events.length === 0 ? <p className="muted">Starting…</p> : null}
 					{flow.done ? (
 						<p className={`auth-result ${flow.done.ok ? "ok" : "failed"}`} role="status">
 							{flow.done.ok
-								? `Conectado a ${providerName(flow.providerId)}.`
-								: (flow.done.message ?? "El inicio de sesión no terminó.")}
+								? `Connected to ${providerName(flow.providerId)}.`
+								: (flow.done.message ?? "Sign-in did not finish.")}
 						</p>
 					) : null}
 					<div className="auth-actions">
@@ -66,7 +66,7 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 								type="button"
 								onClick={() => send({ type: "auth_reply", flowId: flow.flowId ?? "", cancelled: true })}
 							>
-								Cancelar
+								Cancel
 							</button>
 						) : null}
 						{flow.done ? (
@@ -78,7 +78,7 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 									dispatch({ type: "accounts", open: true });
 								}}
 							>
-								Volver a las cuentas
+								Back to accounts
 							</button>
 						) : null}
 					</div>
@@ -87,7 +87,7 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 				<>
 					{connected.length > 0 ? (
 						<section className="provider-section" aria-labelledby="accounts-connected">
-							<h3 id="accounts-connected">Conectado</h3>
+							<h3 id="accounts-connected">Connected</h3>
 							<ul className="providers">
 								{connected.map((provider) => (
 									<li key={provider.id} className="connected-row">
@@ -96,13 +96,13 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 											<button
 												type="button"
 												className="link"
-												aria-label={`Cerrar sesión de ${provider.name}`}
+												aria-label={`Sign out of ${provider.name}`}
 												onClick={() => send({ type: "auth_logout", providerId: provider.id })}
 											>
-												Cerrar sesión
+												Sign out
 											</button>
 										) : (
-											<span className="muted">desde los ajustes de tu equipo</span>
+											<span className="muted">from your computer's settings</span>
 										)}
 									</li>
 								))}
@@ -111,14 +111,12 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 					) : null}
 					<div className="method-choices">
 						<button type="button" className="method-choice" onClick={() => setMethod("oauth")}>
-							<b>Usar una suscripción</b>
-							<span>
-								Inicia sesión con una suscripción que ya tengas, como ChatGPT, GitHub Copilot o Grok.
-							</span>
+							<b>Use a subscription</b>
+							<span>Sign in with a plan you already pay for, like ChatGPT, GitHub Copilot, or Grok.</span>
 						</button>
 						<button type="button" className="method-choice" onClick={() => setMethod("api_key")}>
-							<b>Usar una clave de API</b>
-							<span>Pega una clave del sitio del proveedor. Funciona con todos los servicios.</span>
+							<b>Use an API key</b>
+							<span>Paste a key from the provider's website. Works with every service.</span>
 						</button>
 					</div>
 				</>
@@ -132,20 +130,20 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 							setFilter("");
 						}}
 					>
-						Volver
+						Back
 					</button>
 					<input
 						type="search"
 						className="accounts-search"
-						aria-label="Buscar proveedores"
-						placeholder="Buscar proveedores"
+						aria-label="Search providers"
+						placeholder="Search providers"
 						value={filter}
 						onChange={(event) => setFilter(event.target.value)}
 					/>
 					{method === "oauth" ? (
 						<ProviderSection
-							title="Usar una suscripción"
-							hint="Inicia sesión con un plan que ya pagas."
+							title="Use a subscription"
+							hint="Sign in with a plan you already pay for."
 							providers={providers.filter((p) => p.methods.includes("oauth"))}
 							label={(p) => p.name}
 							plan={(p) => (p.oauthName && p.oauthName !== p.name ? p.oauthName : undefined)}
@@ -153,27 +151,27 @@ export function AccountsPanel({ auth, send, dispatch, openUrl }: AccountsPanelPr
 								<button
 									type="button"
 									className="primary"
-									aria-label={`Iniciar sesión con ${p.oauthName ?? p.name}`}
+									aria-label={`Sign in with ${p.oauthName ?? p.name}`}
 									onClick={() => login(p, "oauth")}
 								>
-									Iniciar sesión
+									Sign in
 								</button>
 							)}
 							send={send}
 						/>
 					) : (
 						<ProviderSection
-							title="Usar una clave de API"
-							hint="Pega la clave de la web del proveedor."
+							title="Use an API key"
+							hint="Paste the key from the provider's website."
 							providers={providers.filter((p) => p.methods.includes("api_key"))}
 							label={(p) => p.name}
 							action={(p) => (
 								<button
 									type="button"
-									aria-label={`Usar una clave de API para ${p.name}`}
+									aria-label={`Use an API key for ${p.name}`}
 									onClick={() => login(p, "api_key")}
 								>
-									Usar una clave de API
+									Use an API key
 								</button>
 							)}
 							send={send}
@@ -208,7 +206,7 @@ function ProviderSection({ title, hint, providers, label, plan, action, send }: 
 					<li key={provider.id}>
 						<div className="provider-name">
 							<b>{label(provider)}</b>
-							{provider.configured ? <span className="chip ok">Conectado</span> : null}
+							{provider.configured ? <span className="chip ok">Connected</span> : null}
 						</div>
 						{plan?.(provider) ? <p className="provider-plan">{plan(provider)}</p> : null}
 						<div className="provider-actions">
@@ -219,7 +217,7 @@ function ProviderSection({ title, hint, providers, label, plan, action, send }: 
 									className="link"
 									onClick={() => send({ type: "auth_logout", providerId: provider.id })}
 								>
-									Cerrar sesión
+									Sign out
 								</button>
 							) : null}
 						</div>
@@ -235,19 +233,19 @@ export function FlowEvent({ event, openUrl }: { event: AuthEvent; openUrl: (url:
 		case "auth_url":
 			return (
 				<div className="auth-step">
-					<p>{event.instructions ?? "Termina de iniciar sesión en la página del proveedor."}</p>
+					<p>{event.instructions ?? "Finish signing in on the provider's page."}</p>
 					<button type="button" className="primary" onClick={() => openUrl(event.url)}>
-						Abrir la página de inicio de sesión
+						Open the sign-in page
 					</button>
 				</div>
 			);
 		case "device_code":
 			return (
 				<div className="auth-step">
-					<p>Abre la página e introduce este código:</p>
+					<p>Open the page below and enter this code:</p>
 					<code className="device-code">{event.userCode}</code>
 					<button type="button" className="primary" onClick={() => openUrl(event.verificationUri)}>
-						Abrir la página
+						Open the page
 					</button>
 				</div>
 			);
@@ -294,18 +292,18 @@ export function FlowPrompt({ prompt, send }: { prompt: AuthPrompt; send: Send })
 					autoComplete="off"
 					placeholder={
 						prompt.placeholder ??
-						(prompt.kind === "manual_code" ? "Pega aquí el código o la dirección completa" : "")
+						(prompt.kind === "manual_code" ? "Paste the code or the full address here" : "")
 					}
 					value={value}
 					onChange={(event) => setValue(event.target.value)}
 				/>
 			</label>
 			<button type="submit" className="primary" disabled={!value.trim()}>
-				Continuar
+				Continue
 			</button>
 			{prompt.optional ? (
 				<button type="button" onClick={() => answer("")}>
-					Omitir
+					Skip
 				</button>
 			) : null}
 		</form>

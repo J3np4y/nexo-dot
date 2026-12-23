@@ -70,12 +70,12 @@ type SwitchMessage = Extract<ClientMessage, { type: "new_conversation" | "open_c
 
 function statusText(state: DotState): string | undefined {
 	if (state.connection === "unauthorized") {
-		return "La clave de acceso ya no es válida. Vuelve a abrir la página desde el menú de Nexo Dot.";
+		return "This access key is not valid anymore. Open the page again from the Nexo Dot menu (Open in browser).";
 	}
-	if (state.connection === "closed") return "Reconectando con el asistente…";
-	if (state.connection === "connecting") return "Conectando…";
-	if (state.agentState === "restarting") return "Reiniciando el asistente…";
-	if (state.agentState === "starting") return "Iniciando el asistente…";
+	if (state.connection === "closed") return "Reconnecting to the assistant…";
+	if (state.connection === "connecting") return "Connecting…";
+	if (state.agentState === "restarting") return "The assistant is restarting…";
+	if (state.agentState === "starting") return "Starting the assistant…";
 	return undefined;
 }
 
@@ -193,8 +193,8 @@ export function ChatSurface({
 						<button
 							type="button"
 							className="icon"
-							aria-label="Nueva conversación"
-							title="Nueva conversación"
+							aria-label="New conversation"
+							title="New conversation"
 							disabled={!ready}
 							onClick={() => switchTo({ type: "new_conversation" })}
 						>
@@ -212,8 +212,8 @@ export function ChatSurface({
 						<button
 							type="button"
 							className="icon"
-							aria-label="Más"
-							title="Más"
+							aria-label="More"
+							title="More"
 							aria-haspopup="menu"
 							aria-expanded={showMenu}
 							onClick={() => setShowMenu(!showMenu)}
@@ -226,51 +226,51 @@ export function ChatSurface({
 							<button
 								type="button"
 								className="icon"
-								aria-label="Cuentas"
-								title="Cuentas"
+								aria-label="Accounts"
+								title="Accounts"
 								onClick={openAccounts}
 							>
 								<AccountsIcon />
-								<span>Cuentas</span>
+								<span>Accounts</span>
 							</button>
 							<button
 								type="button"
 								className="icon"
-								aria-label="Perfiles"
-								title="Perfiles"
+								aria-label="Profiles"
+								title="Profiles"
 								onClick={openProfiles}
 							>
 								<ProfilesIcon />
-								<span>Perfiles</span>
+								<span>Profiles</span>
 							</button>
 							<button
 								type="button"
 								className="icon"
-								aria-label="Conectores"
-								title="Conectores"
+								aria-label="Connectors"
+								title="Connectors"
 								onClick={openConnectors}
 							>
 								<ConnectorsIcon />
-								<span>Conectores</span>
+								<span>Connectors</span>
 							</button>
 							{settings ? (
 								<button
 									type="button"
 									className="icon"
-									aria-label="Ajustes"
-									title="Ajustes"
+									aria-label="Settings"
+									title="Settings"
 									aria-expanded={settingsShown}
 									onClick={() => (settingsShown ? setShowSettings(false) : openSettings())}
 								>
 									<SettingsIcon />
-									<span>Ajustes</span>
+									<span>Settings</span>
 								</button>
 							) : null}
 						</div>
 					</div>
 					{panelWindow ? <FullscreenButton controls={panelWindow} /> : null}
 					{onHide ? (
-						<button type="button" className="icon" aria-label="Ocultar" title="Ocultar" onClick={onHide}>
+						<button type="button" className="icon" aria-label="Hide" title="Hide" onClick={onHide}>
 							<MinusIcon />
 						</button>
 					) : null}
@@ -279,8 +279,8 @@ export function ChatSurface({
 					<div className="conversation-bar">
 						<button
 							type="button"
-							aria-label="Conversaciones"
-							title="Conversaciones"
+							aria-label="Conversations"
+							title="Conversations"
 							aria-expanded={showConversations}
 							onClick={() => {
 								if (!showConversations) send({ type: "list_conversations" });
@@ -302,9 +302,9 @@ export function ChatSurface({
 			) : null}
 
 			{conversations && showConversations ? (
-				<nav className="conversations" aria-label="Conversaciones anteriores">
-					<p className="eyebrow">Conversaciones</p>
-					{state.conversations.length === 0 ? <p className="muted">Todavía no hay conversaciones.</p> : null}
+				<nav className="conversations" aria-label="Earlier conversations">
+					<p className="eyebrow">Conversations</p>
+					{state.conversations.length === 0 ? <p className="muted">No conversations yet.</p> : null}
 					{state.conversations.map((conversation) => (
 						<div key={conversation.id} className="conversation-row">
 							<button
@@ -323,11 +323,11 @@ export function ChatSurface({
 							<button
 								type="button"
 								className="icon conversation-delete"
-								aria-label="Eliminar conversación"
-								title="Eliminar conversación"
+								aria-label="Delete conversation"
+								title="Delete conversation"
 								disabled={!ready}
 								onClick={() => {
-									if (window.confirm(`¿Eliminar «${conversation.title}»?`)) {
+									if (window.confirm(`Delete "${conversation.title}"?`)) {
 										send({ type: "delete_conversation", conversationId: conversation.id });
 									}
 								}}
@@ -386,9 +386,9 @@ export function ChatSurface({
 				{/* In the chat's own flow, so messages start below it instead of sliding under it. */}
 				{needsAccount(state) ? (
 					<div className="onboarding">
-						<p>Para empezar, conecta tu servicio de IA con una suscripción o una clave de API.</p>
+						<p>To start, connect the AI service you use (a subscription or an API key).</p>
 						<button type="button" className="primary" onClick={openAccounts}>
-							Conectar una cuenta de IA
+							Connect an AI account
 						</button>
 					</div>
 				) : null}
@@ -404,14 +404,14 @@ export function ChatSurface({
 				/>
 				{state.interrupted ? (
 					<div className="interrupted">
-						<p>La respuesta se interrumpió. ¿Continuar?</p>
+						<p>I was interrupted. Continue?</p>
 						<button
 							type="button"
 							className="primary"
 							disabled={!ready}
 							onClick={() => send({ type: "send", text: CONTINUE_TEXT, requestId: newRequestId() })}
 						>
-							Continuar
+							Continue
 						</button>
 					</div>
 				) : null}
@@ -434,12 +434,12 @@ export function ChatSurface({
 				<div
 					className="switch-confirm pin-dialog"
 					role="dialog"
-					aria-label={pin.set ? "Introduce tu PIN" : "Crea un PIN"}
+					aria-label={pin.set ? "Enter your PIN" : "Create a PIN"}
 				>
 					<p>{describePinCommand(pinPending, state.connectors.list)}</p>
 					<PinForm
 						pin={pin}
-						action="Continuar"
+						action="Continue"
 						onPin={(value, created) => {
 							if (created) send({ type: "pin_set", pin: value });
 							send({ type: "pin_command", pin: value, command: pinPending });
@@ -453,19 +453,19 @@ export function ChatSurface({
 								// Nothing was sent: a sign-in that was starting stops, as when the app declines.
 								dispatch({
 									type: "server",
-									message: { type: "error", code: "declined", message: "No se ha cambiado nada.", seq: 0 },
+									message: { type: "error", code: "declined", message: "Nothing was changed.", seq: 0 },
 								});
 							}}
 						>
-							Cancelar
+							Cancel
 						</button>
 					</PinForm>
 				</div>
 			) : null}
 
 			{pendingSwitch ? (
-				<div className="switch-confirm" role="alertdialog" aria-label="¿Detener y cambiar?">
-					<p>El asistente sigue respondiendo. ¿Detenerlo y abrir la otra conversación?</p>
+				<div className="switch-confirm" role="alertdialog" aria-label="Stop and switch?">
+					<p>The assistant is still answering. Stop it and open the other conversation?</p>
 					<div className="switch-actions">
 						<button
 							type="button"
@@ -475,10 +475,10 @@ export function ChatSurface({
 								setPendingSwitch(undefined);
 							}}
 						>
-							Detener y cambiar
+							Stop and switch
 						</button>
 						<button type="button" onClick={() => setPendingSwitch(undefined)}>
-							Cancelar
+							Cancel
 						</button>
 					</div>
 				</div>
@@ -489,7 +489,7 @@ export function ChatSurface({
 					{state.notices.map((notice) => (
 						<div key={notice.id} className={`notice notice-${notice.level}`}>
 							<span>{notice.message}</span>
-							<button type="button" aria-label="Cerrar aviso" onClick={() => dismiss(notice.id)}>
+							<button type="button" aria-label="Dismiss" onClick={() => dismiss(notice.id)}>
 								×
 							</button>
 						</div>
@@ -519,7 +519,7 @@ export function ChatSurface({
 
 /** Spoken replies on or off (S30.3); the choice is remembered. */
 function MuteButton({ voice }: { voice: VoiceControls }) {
-	const label = voice.muted ? "Activar las respuestas en voz alta" : "Silenciar las respuestas en voz alta";
+	const label = voice.muted ? "Unmute spoken replies" : "Mute spoken replies";
 	return (
 		<button
 			type="button"
@@ -535,7 +535,7 @@ function MuteButton({ voice }: { voice: VoiceControls }) {
 }
 
 function FullscreenButton({ controls }: { controls: PanelWindowControls }) {
-	const label = controls.fullscreen ? "Salir de pantalla completa" : "Pantalla completa";
+	const label = controls.fullscreen ? "Exit full screen" : "Full screen";
 	return (
 		<button
 			type="button"

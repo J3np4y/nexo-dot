@@ -23,7 +23,7 @@ type Status =
 	| { kind: "applied" }
 	| { kind: "failed"; reason: string };
 
-function reasonOf(error: unknown, fallback = "Nexo Dot no pudo cambiar el atajo."): string {
+function reasonOf(error: unknown, fallback = "Nexo Dot could not change the shortcut."): string {
 	if (typeof error === "string" && error) return error;
 	if (error instanceof Error && error.message) return error.message;
 	return fallback;
@@ -118,7 +118,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 			},
 			(error: unknown) => {
 				if (!live.current) return;
-				setMemoryReason(reasonOf(error, "Nexo Dot no pudo cambiar el ajuste de memoria."));
+				setMemoryReason(reasonOf(error, "Nexo Dot could not change the memory setting."));
 				setMemoryApplying(false);
 			},
 		);
@@ -142,33 +142,33 @@ export function SettingsPanel({ close }: { close: () => void }) {
 
 	const applying = status.kind === "applying";
 	return (
-		<section className="accounts settings" aria-label="Ajustes">
+		<section className="accounts settings" aria-label="Settings">
 			<header className="accounts-header">
-				<h2>Ajustes</h2>
-				<button type="button" className="icon" aria-label="Cerrar ajustes" onClick={close}>
+				<h2>Settings</h2>
+				<button type="button" className="icon" aria-label="Close settings" onClick={close}>
 					×
 				</button>
 			</header>
 
 			<section className="provider-section" aria-labelledby="settings-shortcut">
-				<h3 id="settings-shortcut">Atajo de teclado</h3>
-				<p className="muted">Abre y oculta el panel desde cualquier app.</p>
+				<h3 id="settings-shortcut">Keyboard shortcut</h3>
+				<p className="muted">Opens and hides the panel from any app.</p>
 				{loadFailed ? (
 					<p className="settings-error" role="alert">
-						Nexo Dot no pudo leer el atajo actual.
+						Nexo Dot could not read the current shortcut.
 					</p>
 				) : null}
 				<div className="shortcut-row">
 					{recording ? (
 						<span ref={prompt} className="shortcut-recording" tabIndex={-1}>
-							Pulsa el nuevo atajo… Esc cancela.
+							Press the new shortcut… Esc cancels.
 						</span>
 					) : (
 						<kbd className="shortcut-keys">{info ? show(info.shortcut) : "…"}</kbd>
 					)}
 					{recording ? (
 						<button type="button" onClick={() => setStatus({ kind: "idle" })}>
-							Cancelar
+							Cancel
 						</button>
 					) : (
 						<button
@@ -177,18 +177,18 @@ export function SettingsPanel({ close }: { close: () => void }) {
 							disabled={!info || applying}
 							onClick={() => setStatus({ kind: "recording" })}
 						>
-							Cambiar
+							Change
 						</button>
 					)}
 				</div>
 				{status.kind === "applying" ? (
 					<p className="muted" role="status">
-						Aplicando {show(status.shortcut)}…
+						Applying {show(status.shortcut)}…
 					</p>
 				) : null}
 				{status.kind === "applied" ? (
 					<p className="settings-ok" role="status">
-						Guardado. El atajo ya funciona.
+						Saved. It works right away.
 					</p>
 				) : null}
 				{status.kind === "failed" ? (
@@ -197,16 +197,16 @@ export function SettingsPanel({ close }: { close: () => void }) {
 					</p>
 				) : null}
 				<p className="settings-hint muted">
-					Usa al menos un modificador ({mac ? "⌘ ⌥ ⌃ ⇧" : "Super, Alt, Ctrl, Shift"}) o una tecla de función.
+					Use at least one modifier key ({mac ? "⌘ ⌥ ⌃ ⇧" : "Super, Alt, Ctrl, Shift"}), or a function key.
 				</p>
 				<button
 					type="button"
 					className="link"
-					title={info ? `Predeterminado: ${show(info.default)}` : undefined}
+					title={info ? `Default: ${show(info.default)}` : undefined}
 					disabled={!info || info.shortcut === info.default || applying || recording}
 					onClick={() => info && apply(info.default)}
 				>
-					Restablecer el atajo
+					Reset to default
 				</button>
 			</section>
 
@@ -273,25 +273,26 @@ export function SettingsPanel({ close }: { close: () => void }) {
 			<section className="provider-section" aria-labelledby="settings-memory">
 				<h3 id="settings-memory">Memoria</h3>
 				<p className="muted">
-					La memoria privada empieza vacía y el asistente la guarda por separado de tu Engram.
+					Turn this on to give the assistant a memory of its own instead of yours: it starts empty and never
+					reads or writes your Engram.
 				</p>
 				{memoryFailed ? (
 					<p className="settings-error" role="alert">
-						Nexo Dot no pudo leer el ajuste de memoria.
+						Nexo Dot could not read the memory setting.
 					</p>
 				) : null}
 				{memoryInvalid ? (
 					<>
 						<p className="settings-error" role="alert">
-							{memoryInvalid}. El asistente no funcionará hasta arreglarlo: pon la memoria en "shared" o
-							"private" en config.json, o elige una aquí.
+							{memoryInvalid}. The assistant is not running until this is fixed: set memory to "shared" or
+							"private" in config.json, or choose one here.
 						</p>
 						<div className="shortcut-row">
 							<button type="button" disabled={memoryApplying} onClick={() => applyMemory("shared")}>
-								Usar la memoria compartida
+								Use shared memory
 							</button>
 							<button type="button" disabled={memoryApplying} onClick={() => applyMemory("private")}>
-								Usar una memoria privada
+								Use private memory
 							</button>
 						</div>
 					</>
@@ -305,7 +306,7 @@ export function SettingsPanel({ close }: { close: () => void }) {
 							disabled={memory === undefined || memoryApplying}
 							onChange={(event) => applyMemory(event.target.checked ? "private" : "shared")}
 						/>
-						<span>Memoria privada</span>
+						<span>Private memory</span>
 					</label>
 				)}
 				{memoryReason ? (
@@ -316,12 +317,12 @@ export function SettingsPanel({ close }: { close: () => void }) {
 			</section>
 
 			<section className="provider-section" aria-labelledby="settings-voice-language" hidden={isWindows()}>
-				<h3 id="settings-voice-language">Idioma de voz</h3>
+				<h3 id="settings-voice-language">Voice language</h3>
 				<p className="muted">
-					Idioma del dictado de macOS. El modelo de voz local lo detecta automáticamente.
+					The language macOS speech listens in. The local voice model detects it by itself.
 				</p>
 				<select
-					aria-label="Idioma de voz"
+					aria-label="Voice language"
 					value={language}
 					onChange={(event) => {
 						setLanguage(event.target.value);

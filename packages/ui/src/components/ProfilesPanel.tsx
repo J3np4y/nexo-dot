@@ -29,23 +29,23 @@ type Mode =
 	| { kind: "delete"; name: string };
 
 const THINKING_LABELS: Record<ThinkingLevel, string> = {
-	off: "Apagado",
-	minimal: "Mínimo",
-	low: "Bajo",
-	medium: "Medio",
-	high: "Alto",
-	xhigh: "Muy alto",
-	max: "Máximo",
+	off: "Off",
+	minimal: "Minimal",
+	low: "Low",
+	medium: "Medium",
+	high: "High",
+	xhigh: "Extra high",
+	max: "Max",
 };
 
 const NAME_HINT =
-	"Usa letras, números, puntos, guiones o guiones bajos (hasta 64), empezando por letra o número.";
+	"Use letters, numbers, dots, dashes, or underscores (up to 64), starting with a letter or number.";
 
 /** Names a profile, or explains why the name cannot be used. */
 function nameProblem(name: string, taken: string[]): string | undefined {
 	if (!name) return undefined;
 	if (!isValidProfileName(name)) return NAME_HINT;
-	if (taken.includes(name)) return "Ya existe un perfil con ese nombre.";
+	if (taken.includes(name)) return "A profile with that name already exists.";
 	return undefined;
 }
 
@@ -57,13 +57,13 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 	const back = () => setMode({ kind: "list" });
 
 	return (
-		<section className="profiles" aria-label="Perfiles">
+		<section className="profiles" aria-label="Profiles">
 			<header className="profiles-header">
-				<h2>Perfiles</h2>
+				<h2>Profiles</h2>
 				<button
 					type="button"
 					className="icon"
-					aria-label="Cerrar perfiles"
+					aria-label="Close profiles"
 					onClick={() => dispatch({ type: "profiles", open: false })}
 				>
 					×
@@ -99,7 +99,7 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 			) : (
 				<>
 					<p className="muted">
-						Un perfil elige el modelo de IA de cada parte del asistente. Puedes cambiar cuando quieras.
+						A profile chooses the AI model each part of the assistant uses. Switch profiles any time.
 					</p>
 					{profiles.lastImport ? (
 						<ImportResult
@@ -110,8 +110,8 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 							}}
 						/>
 					) : null}
-					{profiles.list === undefined ? <p className="muted">Cargando…</p> : null}
-					{profiles.list?.length === 0 ? <p className="muted">Todavía no hay perfiles.</p> : null}
+					{profiles.list === undefined ? <p className="muted">Loading…</p> : null}
+					{profiles.list?.length === 0 ? <p className="muted">No profiles yet.</p> : null}
 					<ul className="profile-list">
 						{list.map((profile) => {
 							const inUse = profile.name === profiles.active;
@@ -120,12 +120,12 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 								<li key={profile.name} className={inUse ? "in-use" : undefined}>
 									<div className="profile-name">
 										<b>{profile.name}</b>
-										{inUse ? <span className="chip ok">En uso</span> : null}
+										{inUse ? <span className="chip ok">In use</span> : null}
 									</div>
 									<p className="profile-summary">{summary(profile, profiles.roles, profiles.models)}</p>
 									{deleting ? (
-										<div className="profile-confirm" role="alertdialog" aria-label="Eliminar perfil">
-											<p>{`¿Eliminar «${profile.name}»? No se puede deshacer.`}</p>
+										<div className="profile-confirm" role="alertdialog" aria-label="Delete profile">
+											<p>{`Delete “${profile.name}”? This cannot be undone.`}</p>
 											<button
 												type="button"
 												className="primary danger"
@@ -134,10 +134,10 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 													back();
 												}}
 											>
-												Eliminar
+												Delete
 											</button>
 											<button type="button" onClick={back}>
-												Conservar
+												Keep it
 											</button>
 										</div>
 									) : (
@@ -148,32 +148,32 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 													className="primary"
 													onClick={() => send({ type: "profile_apply", name: profile.name })}
 												>
-													Usar
+													Use
 												</button>
 											)}
 											<button type="button" onClick={() => setMode({ kind: "edit", profile })}>
-												Editar
+												Edit
 											</button>
 											<button
 												type="button"
 												onClick={() => setMode({ kind: "name", action: "duplicate", from: profile.name })}
 											>
-												Duplicar
+												Duplicate
 											</button>
 											<button
 												type="button"
 												onClick={() => setMode({ kind: "name", action: "rename", from: profile.name })}
 											>
-												Renombrar
+												Rename
 											</button>
 											<button
 												type="button"
 												className="link"
 												disabled={inUse}
-												title={inUse ? "Cambia a otro perfil antes de eliminar este." : undefined}
+												title={inUse ? "Switch to another profile before deleting this one." : undefined}
 												onClick={() => setMode({ kind: "delete", name: profile.name })}
 											>
-												Eliminar
+												Delete
 											</button>
 										</div>
 									)}
@@ -183,14 +183,14 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 					</ul>
 					<div className="profiles-footer">
 						<button type="button" className="primary" onClick={() => setMode({ kind: "edit" })}>
-							Nuevo perfil
+							New profile
 						</button>
 						<button type="button" onClick={() => setMode({ kind: "name", action: "save_current" })}>
-							Guardar mi configuración actual
+							Save my current setup
 						</button>
 						{profiles.importable ? (
 							<button type="button" onClick={() => send({ type: "profile_import" })}>
-								Importar mis perfiles de Gentle Shell
+								Import my Gentle Shell profiles
 							</button>
 						) : null}
 					</div>
@@ -201,7 +201,7 @@ export function ProfilesPanel({ profiles, providers = [], send, dispatch }: Prof
 }
 
 function modelLabel(model: string | undefined, models: ModelOption[]): string {
-	if (!model) return "Predeterminado";
+	if (!model) return "Default";
 	return models.find((m) => `${m.provider}/${m.id}` === model)?.name ?? model;
 }
 
@@ -213,7 +213,7 @@ function summary(profile: Profile, roles: ProfileRole[], models: ModelOption[]):
 		const thinking = route.thinking ? ` · ${THINKING_LABELS[route.thinking]}` : "";
 		return [`${role.label}: ${modelLabel(route.model, models)}${thinking}`];
 	});
-	return lines.length > 0 ? lines.join(", ") : "Usa el modelo predeterminado en todo.";
+	return lines.length > 0 ? lines.join(", ") : "Uses the default model everywhere.";
 }
 
 function ProfileEditor({
@@ -259,19 +259,19 @@ function ProfileEditor({
 	return (
 		<form
 			className="profile-editor"
-			aria-label={profile ? `Editar ${profile.name}` : "Nuevo perfil"}
+			aria-label={profile ? `Edit ${profile.name}` : "New profile"}
 			onSubmit={submit}
 		>
 			{profile ? (
 				<h3>{profile.name}</h3>
 			) : (
 				<label className="profile-field">
-					<span>Nombre</span>
+					<span>Name</span>
 					<input
 						type="text"
-						aria-label="Nombre del perfil"
+						aria-label="Profile name"
 						autoComplete="off"
-						placeholder="por ejemplo trabajo-a-fondo"
+						placeholder="for example deep-work"
 						value={name}
 						onChange={(event) => setName(event.target.value)}
 					/>
@@ -286,11 +286,11 @@ function ProfileEditor({
 						<div className="role-route" key={role.id}>
 							<span className="role-label">{role.label}</span>
 							<select
-								aria-label={`Modelo de ${role.label}`}
+								aria-label={`${role.label} model`}
 								value={route.model ?? ""}
 								onChange={(event) => update(role.id, { model: event.target.value })}
 							>
-								<option value="">Predeterminado</option>
+								<option value="">Default</option>
 								{[...groups].map(([provider, options]) => (
 									<optgroup key={provider} label={providerName(provider)}>
 										{options.map((m) => (
@@ -300,10 +300,10 @@ function ProfileEditor({
 										))}
 									</optgroup>
 								))}
-								{known ? null : <option value={route.model}>{`${route.model} (no disponible)`}</option>}
+								{known ? null : <option value={route.model}>{`${route.model} (not available)`}</option>}
 							</select>
 							<select
-								aria-label={`Razonamiento de ${role.label}`}
+								aria-label={`${role.label} thinking`}
 								value={route.thinking ?? ""}
 								onChange={(event) =>
 									update(role.id, {
@@ -311,7 +311,7 @@ function ProfileEditor({
 									})
 								}
 							>
-								<option value="">Predeterminado</option>
+								<option value="">Default</option>
 								{THINKING_LEVELS.map((level) => (
 									<option key={level} value={level}>
 										{THINKING_LABELS[level]}
@@ -324,10 +324,10 @@ function ProfileEditor({
 			</div>
 			<div className="profile-form-actions">
 				<button type="submit" className="primary" disabled={!valid}>
-					Guardar
+					Save
 				</button>
 				<button type="button" onClick={onCancel}>
-					Cancelar
+					Cancel
 				</button>
 			</div>
 		</form>
@@ -335,9 +335,9 @@ function ProfileEditor({
 }
 
 const NAME_FORMS = {
-	rename: { label: "Nombre nuevo", submit: "Renombrar" },
-	duplicate: { label: "Nombre de la copia", submit: "Duplicar" },
-	save_current: { label: "Nombre de tu configuración actual", submit: "Guardar" },
+	rename: { label: "New name", submit: "Rename" },
+	duplicate: { label: "Name for the copy", submit: "Duplicate" },
+	save_current: { label: "Name for your current setup", submit: "Save" },
 } as const;
 
 function NameForm({
@@ -381,7 +381,7 @@ function NameForm({
 					{text.submit}
 				</button>
 				<button type="button" onClick={onCancel}>
-					Cancelar
+					Cancel
 				</button>
 			</div>
 		</form>
@@ -399,15 +399,15 @@ function ImportResult({
 	const count = result.imported.length;
 	return (
 		<div className="profiles-import" role="status">
-			<p>{count === 0 ? "No hay nada nuevo que importar." : `Perfiles importados: ${count}.`}</p>
+			<p>{count === 0 ? "Nothing new to import." : `Imported ${count} profile${count === 1 ? "" : "s"}.`}</p>
 			{renamed.length > 0 ? (
-				<p>{`Renombrados porque el nombre ya existía: ${renamed.map((r) => `${r.from} → ${r.to}`).join(", ")}.`}</p>
+				<p>{`Renamed because the name was taken: ${renamed.map((r) => `${r.from} → ${r.to}`).join(", ")}.`}</p>
 			) : null}
 			{result.missingProviders.length > 0 ? (
 				<p>
-					{`Conecta estas cuentas para usarlos: ${result.missingProviders.join(", ")}. `}
+					{`Connect these accounts to use them: ${result.missingProviders.join(", ")}. `}
 					<button type="button" className="link" onClick={openAccounts}>
-						Abrir cuentas
+						Open accounts
 					</button>
 				</p>
 			) : null}

@@ -27,7 +27,7 @@ export function useDot(info: ConnectionInfo | undefined) {
 			message: {
 				type: "error",
 				code: "offline",
-				message: "Aún sin conexión. Prueba de nuevo en un momento.",
+				message: "Not connected yet. Try again in a moment.",
 				seq: 0,
 			},
 		});

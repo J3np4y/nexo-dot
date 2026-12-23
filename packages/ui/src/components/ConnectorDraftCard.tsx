@@ -26,16 +26,16 @@ export function ConnectorDraftCard({
 	const runs = draft.transport === "http" ? draft.url : [draft.command, ...(draft.args ?? [])].join(" ");
 
 	return (
-		<section ref={card} className="ask-card connector-draft" aria-label={`¿Añadir ${draft.name}?`}>
-			<p className="eyebrow">Nuevo conector</p>
-			<p className="ask-title">¿Añadir {draft.name}?</p>
+		<section ref={card} className="ask-card connector-draft" aria-label={`Add ${draft.name}?`}>
+			<p className="eyebrow">New connector</p>
+			<p className="ask-title">Add {draft.name}?</p>
 			{draft.description ? <p className="connector-note">{draft.description}</p> : null}
 			<dl className="connector-draft-details">
-				<dt>{draft.transport === "http" ? "Dirección" : "Se ejecuta en este equipo"}</dt>
+				<dt>{draft.transport === "http" ? "Address" : "Runs on this computer"}</dt>
 				<dd>
 					<code>{runs}</code>
 				</dd>
-				<dt>Credenciales que necesita</dt>
+				<dt>Secrets it needs</dt>
 				<dd>
 					{draft.envNames.length > 0
 						? draft.envNames.map((name) => (
@@ -43,18 +43,17 @@ export function ConnectorDraftCard({
 									{name}
 								</span>
 							))
-						: "Ninguna"}
+						: "None"}
 				</dd>
 				{draft.needsOAuth ? (
 					<>
-						<dt>Inicio de sesión</dt>
-						<dd>Inicia sesión en la página del servicio.</dd>
+						<dt>Sign-in</dt>
+						<dd>You sign in on the service's own page.</dd>
 					</>
 				) : null}
 			</dl>
 			<p className="connector-note">
-				Cada secreto se escribe en la app, nunca en el chat. Empieza en solo lectura, con todas sus
-				herramientas ocultas.
+				You type each secret in the app, never in the chat. It starts read only, with all of its tools hidden.
 			</p>
 			{appSend ? null : <p className="connector-note">{APP_REQUIRED}</p>}
 			<div className="ask-options">
@@ -67,10 +66,10 @@ export function ConnectorDraftCard({
 						approved();
 					}}
 				>
-					Añadir {draft.name}
+					Add {draft.name}
 				</button>
 				<button type="button" onClick={decline}>
-					Rechazar
+					Decline
 				</button>
 			</div>
 		</section>

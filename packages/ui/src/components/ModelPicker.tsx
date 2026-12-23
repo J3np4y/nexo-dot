@@ -156,7 +156,7 @@ export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPi
 						{item.model.tools ? "Con herramientas" : "Sin herramientas"}
 					</span>
 				) : null}
-				{isCurrent ? <span className="model-option-detail">En uso</span> : null}
+				{isCurrent ? <span className="model-option-detail">In use</span> : null}
 				{!isCurrent && item.kind === "model" && item.model.failedAt ? (
 					<span className="model-option-detail model-option-failed">
 						Sin respuesta {sinceText(item.model.failedAt)}
@@ -181,23 +181,23 @@ export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPi
 				ref={chip}
 				type="button"
 				className="model-chip"
-				aria-label={`Modelo: ${shown ?? "sin elegir"}`}
-				title="Cambiar el modelo"
+				aria-label={`Model: ${shown ?? "not chosen"}`}
+				title="Change the model"
 				aria-haspopup="dialog"
 				aria-expanded={open}
 				disabled={disabled}
 				onClick={toggle}
 			>
-				<span className="model-chip-name">{shown ?? "Elegir un modelo"}</span>
+				<span className="model-chip-name">{shown ?? "Choose a model"}</span>
 				<span aria-hidden="true">▾</span>
 			</button>
 			{open ? (
-				<div className="model-popover" role="dialog" aria-label="Elegir un modelo" onKeyDown={onKeyDown}>
+				<div className="model-popover" role="dialog" aria-label="Choose a model" onKeyDown={onKeyDown}>
 					<input
 						type="search"
 						className="model-search"
-						aria-label="Buscar modelos"
-						placeholder="Buscar modelos"
+						aria-label="Search models"
+						placeholder="Search models"
 						aria-controls={`${id}-list`}
 						aria-activedescendant={items.length > 0 ? optionId(highlighted) : undefined}
 						// biome-ignore lint/a11y/noAutofocus: the popover opens for typing
@@ -214,24 +214,24 @@ export function ModelPicker({ model, models, send, dispatch, disabled }: ModelPi
 						</p>
 					) : null}
 					{models.next ? (
-						<p className="model-note">{models.next.name} se usará a partir de tu próximo mensaje.</p>
+						<p className="model-note">{models.next.name} is used from your next message.</p>
 					) : null}
-					{!loaded ? <p className="model-note">Cargando modelos…</p> : null}
-					{loaded && items.length === 0 ? <p className="model-note">No se encontraron modelos.</p> : null}
-					<div className="model-list" id={`${id}-list`} role="listbox" aria-label="Modelos">
+					{!loaded ? <p className="model-note">Loading models…</p> : null}
+					{loaded && items.length === 0 ? <p className="model-note">No models match.</p> : null}
+					<div className="model-list" id={`${id}-list`} role="listbox" aria-label="Models">
 						{groups.map((group) =>
 							renderGroup(
 								group,
 								items.filter((i) => i.kind === "model" && i.group === group),
 							),
 						)}
-						{profiles.length > 0 ? renderGroup("Perfiles", profiles) : null}
+						{profiles.length > 0 ? renderGroup("Profiles", profiles) : null}
 					</div>
 					{current && thinking ? (
 						<label className="model-thinking">
-							<span>Razonamiento</span>
+							<span>Thinking</span>
 							<select
-								aria-label="Razonamiento"
+								aria-label="Thinking"
 								value={current.thinking ?? ""}
 								onChange={(event) =>
 									send({

@@ -29,12 +29,12 @@ interface ConnectorsPanelProps {
 }
 
 const STATUS_LABELS: Record<ConnectorStatus, string> = {
-	off: "Apagado",
-	needs_setup: "Falta configurar",
-	needs_preparation: "Falta preparar",
-	needs_signin: "Falta iniciar sesión",
-	connected: "Conectado",
-	error: "Falló el inicio de sesión",
+	off: "Off",
+	needs_setup: "Needs setup",
+	needs_preparation: "Needs preparation",
+	needs_signin: "Needs sign-in",
+	connected: "Connected",
+	error: "Sign-in failed",
 };
 
 /** What the chat says for "Add another connector"; the assistant answers with a draft to review. */
@@ -71,39 +71,39 @@ export function ConnectorsPanel({
 		flow?.flowId?.startsWith("connector-setup-") && flow.events.every((event) => event.kind === "progress");
 
 	return (
-		<section className="accounts connectors" aria-label="Conectores">
+		<section className="accounts connectors" aria-label="Connectors">
 			<header className="accounts-header">
-				<h2>Conectores</h2>
+				<h2>Connectors</h2>
 				<button
 					type="button"
 					className="icon"
-					aria-label="Cerrar conectores"
+					aria-label="Close connectors"
 					onClick={() => dispatch({ type: "connectors", open: false })}
 				>
 					×
 				</button>
 			</header>
 			<p className="muted">
-				Deja que el asistente use tus otras apps. Siempre te pregunta antes de enviar o cambiar algo.
+				Let the assistant use your other apps. It always asks you before it sends or changes anything.
 			</p>
 			{appSend ? null : <p className="connector-note">{APP_REQUIRED}</p>}
 
 			{flow ? (
 				<div className="auth-flow">
 					<p className="auth-flow-title">
-						{settingUp ? "Configurando" : "Iniciando sesión en"} {name(flow.providerId)}
+						{settingUp ? "Setting up" : "Signing in to"} {name(flow.providerId)}
 					</p>
 					{flow.events.map((event, i) => (
 						// biome-ignore lint/suspicious/noArrayIndexKey: events are append-only and never reordered
 						<FlowEvent key={`${event.kind}-${i}`} event={event} openUrl={openUrl} />
 					))}
 					{flow.prompt ? <FlowPrompt key={flow.prompt.message} prompt={flow.prompt} send={send} /> : null}
-					{busy && !flow.prompt && flow.events.length === 0 ? <p className="muted">Iniciando…</p> : null}
+					{busy && !flow.prompt && flow.events.length === 0 ? <p className="muted">Starting…</p> : null}
 					{flow.done ? (
 						<p className={`auth-result ${flow.done.ok ? "ok" : "failed"}`} role="status">
 							{flow.done.ok
-								? `Conectado a ${name(flow.providerId)}.`
-								: (flow.done.message ?? "El inicio de sesión no terminó.")}
+								? `Connected to ${name(flow.providerId)}.`
+								: (flow.done.message ?? "Sign-in did not finish.")}
 						</p>
 					) : null}
 					<div className="auth-actions">
@@ -112,12 +112,12 @@ export function ConnectorsPanel({
 								type="button"
 								onClick={() => send({ type: "auth_reply", flowId: flow.flowId ?? "", cancelled: true })}
 							>
-								Cancelar
+								Cancel
 							</button>
 						) : null}
 						{flow.done ? (
 							<button type="button" onClick={() => dispatch({ type: "connectors", open: true })}>
-								Volver a los conectores
+								Back to connectors
 							</button>
 						) : null}
 					</div>
@@ -134,10 +134,10 @@ export function ConnectorsPanel({
 				<>
 					<div className="connector-actions">
 						<button type="button" onClick={() => setAdding(!adding)} aria-expanded={adding}>
-							Añadir otro conector
+							Add another connector
 						</button>
 						<button type="button" onClick={() => send({ type: "connectors_scan" })}>
-							Importar mis servidores MCP
+							Import my MCP servers
 						</button>
 					</div>
 					{adding ? (
@@ -234,8 +234,8 @@ function ConnectorGuideView({ connector: c, openUrl, back, next, canChange }: Co
 	const guide = c.guide;
 	if (!guide) return null;
 	return (
-		<section className="connector-guide" aria-label={`Configurar ${c.name}`}>
-			<h3>Configurar {c.name}</h3>
+		<section className="connector-guide" aria-label={`Set up ${c.name}`}>
+			<h3>Set up {c.name}</h3>
 			<ol>
 				{guide.steps.map((step) => (
 					<li key={step} className="connector-step">
@@ -245,24 +245,24 @@ function ConnectorGuideView({ connector: c, openUrl, back, next, canChange }: Co
 			</ol>
 			{guide.redirectUrl ? (
 				<div className="connector-redirect">
-					<span>URL de redirección que hay que añadir</span>
+					<span>Redirect URL to add</span>
 					<code>{guide.redirectUrl}</code>
 				</div>
 			) : null}
 			<div className="connector-links">
 				{guide.links.map((link) => (
 					<button key={link.url} type="button" className="link" onClick={() => openUrl(link.url)}>
-						Abrir {link.label}
+						Open {link.label}
 					</button>
 				))}
 			</div>
 			{guide.note ? <p className="connector-note">{guide.note}</p> : null}
 			<div className="auth-actions">
 				<button type="button" onClick={back}>
-					Volver
+					Back
 				</button>
 				<button type="button" className="primary" disabled={!canChange} onClick={next}>
-					Continuar
+					Continue
 				</button>
 			</div>
 		</section>
@@ -280,24 +280,24 @@ function AddAnother({ ask, cancel }: { ask: (what: string) => void; cancel: () =
 			}}
 		>
 			<label>
-				<span>¿Qué quieres conectar?</span>
+				<span>What do you want to connect?</span>
 				<input
 					type="text"
 					autoComplete="off"
-					placeholder="Por ejemplo, GitHub o Jira"
+					placeholder="For example GitHub or Jira"
 					value={what}
 					onChange={(event) => setWhat(event.target.value)}
 				/>
 			</label>
 			<p className="connector-note">
-				El asistente busca su servidor y te envía un borrador. No se añade nada hasta que lo apruebes.
+				The assistant looks for its server and sends you a draft. Nothing is added until you approve it.
 			</p>
 			<div className="auth-actions">
 				<button type="submit" className="primary" disabled={!what.trim()}>
-					Pedírselo al asistente
+					Ask the assistant
 				</button>
 				<button type="button" onClick={cancel}>
-					Cancelar
+					Cancel
 				</button>
 			</div>
 		</form>
@@ -318,15 +318,15 @@ function ImportList({ found, importServers, close }: ImportListProps) {
 		setChosen((current) => (current.includes(id) ? current.filter((c) => c !== id) : [...current, id]));
 	const count = chosen.length;
 	return (
-		<section className="connector-imports" aria-label="Servidores encontrados">
-			<h3>Servidores encontrados</h3>
+		<section className="connector-imports" aria-label="Found these servers">
+			<h3>Found these servers</h3>
 			{found.length === 0 ? (
-				<p className="muted">No se han encontrado servidores MCP en tus otras apps.</p>
+				<p className="muted">No MCP servers were found in your other apps.</p>
 			) : (
 				<>
 					<p className="connector-note">
-						Los servidores importados empiezan en solo lectura, con todas sus herramientas ocultas. Sus claves
-						se quedan en este equipo; tus otras apps no cambian.
+						Imported servers start read only, with all of their tools hidden. Their keys stay on this
+						computer; your other apps are not changed.
 					</p>
 					<ul>
 						{found.map((candidate) => (
@@ -340,18 +340,18 @@ function ImportList({ found, importServers, close }: ImportListProps) {
 										onChange={() => toggle(candidate.id)}
 									/>
 									<b>{candidate.name}</b>
-									<span className="muted">De {candidate.sources.join(", ")}</span>
+									<span className="muted">From {candidate.sources.join(", ")}</span>
 								</label>
 								{candidate.summary ? <code>{candidate.summary}</code> : null}
-								<ImportNames label="Claves" names={[...candidate.envNames, ...candidate.headerNames]} />
-								<ImportNames label="Tendrás que escribir" names={candidate.inputs} />
+								<ImportNames label="Keys" names={[...candidate.envNames, ...candidate.headerNames]} />
+								<ImportNames label="You will type" names={candidate.inputs} />
 								{candidate.notes?.map((note) => (
 									<p key={note} className="connector-note">
 										{note}
 									</p>
 								))}
 								{candidate.duplicateOf ? (
-									<p className="connector-note">Ya figura en tus conectores como {candidate.duplicateOf}.</p>
+									<p className="connector-note">Already in your connectors as {candidate.duplicateOf}.</p>
 								) : candidate.reason ? (
 									<p className="connector-note">{candidate.reason}</p>
 								) : null}
@@ -368,11 +368,11 @@ function ImportList({ found, importServers, close }: ImportListProps) {
 						disabled={count === 0 || !importServers}
 						onClick={() => importServers?.(chosen)}
 					>
-						{count === 0 ? "Importar" : `Importar ${count} servidor${count === 1 ? "" : "es"}`}
+						{count === 0 ? "Import" : `Import ${count} server${count === 1 ? "" : "s"}`}
 					</button>
 				) : null}
 				<button type="button" onClick={close}>
-					Cerrar la lista
+					Close the list
 				</button>
 			</div>
 		</section>
@@ -481,8 +481,8 @@ function ConnectorRow({ connector: c, appSend, reported, connect, signIn, setUp 
 	const locked = !appSend;
 	const nameId = `connector-${c.id}`;
 	const readOnlyNote = c.custom
-		? "Sus herramientas siguen ocultas hasta que elijas Leer y enviar. Después pregunta antes de cada acción."
-		: "No puede enviar ni cambiar nada.";
+		? "Its tools stay hidden until you choose Read and send. Then it asks you before every action."
+		: "It cannot send or change anything.";
 	const canSignIn =
 		c.enabled && !c.noSignIn && c.status !== "needs_setup" && c.status !== "needs_preparation";
 	return (
@@ -501,11 +501,11 @@ function ConnectorRow({ connector: c, appSend, reported, connect, signIn, setUp 
 			<p className="connector-note">{c.mode === "read_write" ? c.sends : readOnlyNote}</p>
 			{c.enabled ? (
 				<fieldset className="connector-mode">
-					<legend>Qué puede hacer {c.name}</legend>
+					<legend>What {c.name} may do</legend>
 					{(
 						[
-							["read_only", "Solo lectura"],
-							["read_write", "Leer y enviar"],
+							["read_only", "Read only"],
+							["read_write", "Read and send"],
 						] as const
 					).map(([mode, label]) => (
 						<label key={mode}>
@@ -527,22 +527,22 @@ function ConnectorRow({ connector: c, appSend, reported, connect, signIn, setUp 
 					<button
 						type="button"
 						className="primary"
-						aria-label={`Conectar ${c.name}`}
+						aria-label={`Connect ${c.name}`}
 						disabled={locked}
 						onClick={connect}
 					>
-						Conectar
+						Connect
 					</button>
 				)}
 				{c.enabled && c.status === "needs_setup" ? (
 					<button
 						type="button"
 						className="primary"
-						aria-label={`Configurar ${c.name}`}
+						aria-label={`Set up ${c.name}`}
 						disabled={locked}
 						onClick={setUp}
 					>
-						Configurar
+						Set up
 					</button>
 				) : null}
 				{c.enabled && c.status === "needs_preparation" ? (
@@ -550,53 +550,48 @@ function ConnectorRow({ connector: c, appSend, reported, connect, signIn, setUp 
 					<button
 						type="button"
 						className="primary"
-						aria-label={`Preparar ${c.name}`}
+						aria-label={`Prepare ${c.name}`}
 						disabled={locked}
 						onClick={connect}
 					>
-						Preparar
+						Prepare
 					</button>
 				) : null}
 				{canSignIn && c.status !== "connected" ? (
 					<button
 						type="button"
 						className="primary"
-						aria-label={`Iniciar sesión en ${c.name}`}
+						aria-label={`Sign in to ${c.name}`}
 						disabled={locked}
 						onClick={signIn}
 					>
-						Iniciar sesión
+						Sign in
 					</button>
 				) : null}
 				{canSignIn && c.status === "connected" ? (
-					<button
-						type="button"
-						aria-label={`Volver a iniciar sesión en ${c.name}`}
-						disabled={locked}
-						onClick={signIn}
-					>
-						Volver a iniciar sesión
+					<button type="button" aria-label={`Sign in to ${c.name} again`} disabled={locked} onClick={signIn}>
+						Sign in again
 					</button>
 				) : null}
 				{c.enabled ? (
 					<button
 						type="button"
-						aria-label={`Desconectar ${c.name}`}
+						aria-label={`Disconnect ${c.name}`}
 						disabled={locked}
 						onClick={() => appSend?.({ type: "connector_disconnect", connectorId: c.id })}
 					>
-						Desconectar
+						Disconnect
 					</button>
 				) : null}
 				{c.added ? (
 					<button
 						type="button"
 						className="link"
-						aria-label={`Quitar ${c.name}`}
+						aria-label={`Remove ${c.name}`}
 						disabled={locked}
 						onClick={() => appSend?.({ type: "connector_remove", connectorId: c.id })}
 					>
-						Quitar
+						Remove
 					</button>
 				) : null}
 			</div>

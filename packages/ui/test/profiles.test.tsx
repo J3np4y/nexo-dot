@@ -107,28 +107,25 @@ describe("profiles state", () => {
 describe("ProfilesPanel", () => {
 	it("lists profiles, marks the one in use, and switches with Use", async () => {
 		const { send } = panel();
-		expect(within(item("quick")).getByText("En uso")).toBeInTheDocument();
-		expect(within(item("quick")).queryByRole("button", { name: "Usar" })).toBeNull();
-		expect(within(item("quick")).getByRole("button", { name: "Eliminar" })).toBeDisabled();
-		expect(within(item("deep")).getByText("Main assistant: Fake Model · Alto")).toBeInTheDocument();
-		await userEvent.click(within(item("deep")).getByRole("button", { name: "Usar" }));
+		expect(within(item("quick")).getByText("In use")).toBeInTheDocument();
+		expect(within(item("quick")).queryByRole("button", { name: "Use" })).toBeNull();
+		expect(within(item("quick")).getByRole("button", { name: "Delete" })).toBeDisabled();
+		expect(within(item("deep")).getByText("Main assistant: Fake Model · High")).toBeInTheDocument();
+		await userEvent.click(within(item("deep")).getByRole("button", { name: "Use" }));
 		expect(send).toHaveBeenCalledWith({ type: "profile_apply", name: "deep" });
 	});
 
 	it("edits a profile per role with models grouped by provider and keeps routes it does not show", async () => {
 		const { send } = panel();
-		await userEvent.click(within(item("deep")).getByRole("button", { name: "Editar" }));
-		const model = screen.getByRole("combobox", { name: "Modelo de Builder" });
+		await userEvent.click(within(item("deep")).getByRole("button", { name: "Edit" }));
+		const model = screen.getByRole("combobox", { name: "Builder model" });
 		const groups = [...model.querySelectorAll("optgroup")].map((g) => g.label);
 		expect(groups).toEqual(["Fake Cloud", "other"]);
-		expect(within(model).getByRole("option", { name: "Predeterminado" })).toBeInTheDocument();
+		expect(within(model).getByRole("option", { name: "Default" })).toBeInTheDocument();
 		await userEvent.selectOptions(model, "other/big");
-		await userEvent.selectOptions(screen.getByRole("combobox", { name: "Razonamiento de Builder" }), "low");
-		await userEvent.selectOptions(
-			screen.getByRole("combobox", { name: "Razonamiento de Main assistant" }),
-			"",
-		);
-		await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+		await userEvent.selectOptions(screen.getByRole("combobox", { name: "Builder thinking" }), "low");
+		await userEvent.selectOptions(screen.getByRole("combobox", { name: "Main assistant thinking" }), "");
+		await userEvent.click(screen.getByRole("button", { name: "Save" }));
 		expect(send).toHaveBeenCalledWith({
 			type: "profile_save",
 			name: "deep",
@@ -147,27 +144,27 @@ describe("ProfilesPanel", () => {
 			profiles: [{ name: "gone", roles: { orchestrator: { model: "anthropic/opus" } } }],
 		});
 		panel(state);
-		await userEvent.click(within(item("gone")).getByRole("button", { name: "Editar" }));
-		expect(screen.getByRole("combobox", { name: "Modelo de Main assistant" })).toHaveValue("anthropic/opus");
-		expect(screen.getByRole("option", { name: "anthropic/opus (no disponible)" })).toBeInTheDocument();
+		await userEvent.click(within(item("gone")).getByRole("button", { name: "Edit" }));
+		expect(screen.getByRole("combobox", { name: "Main assistant model" })).toHaveValue("anthropic/opus");
+		expect(screen.getByRole("option", { name: "anthropic/opus (not available)" })).toBeInTheDocument();
 	});
 
 	it("creates a new profile only with a valid, unused name", async () => {
 		const { send } = panel();
-		await userEvent.click(screen.getByRole("button", { name: "Nuevo perfil" }));
-		const name = screen.getByRole("textbox", { name: "Nombre del perfil" });
-		const save = screen.getByRole("button", { name: "Guardar" });
+		await userEvent.click(screen.getByRole("button", { name: "New profile" }));
+		const name = screen.getByRole("textbox", { name: "Profile name" });
+		const save = screen.getByRole("button", { name: "Save" });
 		expect(save).toBeDisabled();
 		await userEvent.type(name, "has space");
 		expect(save).toBeDisabled();
-		expect(screen.getByText(/letras, números, puntos, guiones o guiones bajos/)).toBeInTheDocument();
+		expect(screen.getByText(/letters, numbers, dots, dashes, or underscores/)).toBeInTheDocument();
 		await userEvent.clear(name);
 		await userEvent.type(name, "quick");
-		expect(screen.getByText("Ya existe un perfil con ese nombre.")).toBeInTheDocument();
+		expect(screen.getByText("A profile with that name already exists.")).toBeInTheDocument();
 		await userEvent.clear(name);
 		await userEvent.type(name, "focus");
 		await userEvent.selectOptions(
-			screen.getByRole("combobox", { name: "Modelo de Main assistant" }),
+			screen.getByRole("combobox", { name: "Main assistant model" }),
 			"fake/fake-fast",
 		);
 		await userEvent.click(save);
@@ -180,30 +177,30 @@ describe("ProfilesPanel", () => {
 
 	it("duplicates and renames through a name form", async () => {
 		const { send } = panel();
-		await userEvent.click(within(item("deep")).getByRole("button", { name: "Duplicar" }));
-		expect(screen.getByRole("textbox", { name: "Nombre de la copia" })).toHaveValue("deep-copy");
-		await userEvent.click(screen.getByRole("button", { name: "Duplicar" }));
+		await userEvent.click(within(item("deep")).getByRole("button", { name: "Duplicate" }));
+		expect(screen.getByRole("textbox", { name: "Name for the copy" })).toHaveValue("deep-copy");
+		await userEvent.click(screen.getByRole("button", { name: "Duplicate" }));
 		expect(send).toHaveBeenCalledWith({ type: "profile_duplicate", from: "deep", to: "deep-copy" });
 
-		await userEvent.click(within(item("deep")).getByRole("button", { name: "Renombrar" }));
-		const name = screen.getByRole("textbox", { name: "Nombre nuevo" });
+		await userEvent.click(within(item("deep")).getByRole("button", { name: "Rename" }));
+		const name = screen.getByRole("textbox", { name: "New name" });
 		await userEvent.clear(name);
 		await userEvent.type(name, "deeper");
-		await userEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+		await userEvent.click(screen.getByRole("button", { name: "Rename" }));
 		expect(send).toHaveBeenLastCalledWith({ type: "profile_rename", from: "deep", to: "deeper" });
 	});
 
 	it("asks before deleting", async () => {
 		const { send } = panel();
-		await userEvent.click(within(item("deep")).getByRole("button", { name: "Eliminar" }));
-		const confirm = screen.getByRole("alertdialog", { name: "Eliminar perfil" });
-		expect(confirm).toHaveTextContent("¿Eliminar «deep»? No se puede deshacer.");
-		await userEvent.click(within(confirm).getByRole("button", { name: "Conservar" }));
+		await userEvent.click(within(item("deep")).getByRole("button", { name: "Delete" }));
+		const confirm = screen.getByRole("alertdialog", { name: "Delete profile" });
+		expect(confirm).toHaveTextContent("Delete “deep”? This cannot be undone.");
+		await userEvent.click(within(confirm).getByRole("button", { name: "Keep it" }));
 		expect(send).not.toHaveBeenCalled();
-		await userEvent.click(within(item("deep")).getByRole("button", { name: "Eliminar" }));
+		await userEvent.click(within(item("deep")).getByRole("button", { name: "Delete" }));
 		await userEvent.click(
-			within(screen.getByRole("alertdialog", { name: "Eliminar perfil" })).getByRole("button", {
-				name: "Eliminar",
+			within(screen.getByRole("alertdialog", { name: "Delete profile" })).getByRole("button", {
+				name: "Delete",
 			}),
 		);
 		expect(send).toHaveBeenCalledWith({ type: "profile_delete", name: "deep" });
@@ -211,9 +208,9 @@ describe("ProfilesPanel", () => {
 
 	it("saves the current setup under a new name", async () => {
 		const { send } = panel();
-		await userEvent.click(screen.getByRole("button", { name: "Guardar mi configuración actual" }));
-		await userEvent.type(screen.getByRole("textbox", { name: "Nombre de tu configuración actual" }), "today");
-		await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+		await userEvent.click(screen.getByRole("button", { name: "Save my current setup" }));
+		await userEvent.type(screen.getByRole("textbox", { name: "Name for your current setup" }), "today");
+		await userEvent.click(screen.getByRole("button", { name: "Save" }));
 		expect(send).toHaveBeenCalledWith({ type: "profile_save_current", name: "today" });
 	});
 
@@ -228,25 +225,25 @@ describe("ProfilesPanel", () => {
 				missingProviders: ["Anthropic"],
 			}),
 		);
-		await userEvent.click(screen.getByRole("button", { name: "Importar mis perfiles de Gentle Shell" }));
+		await userEvent.click(screen.getByRole("button", { name: "Import my Gentle Shell profiles" }));
 		expect(send).toHaveBeenCalledWith({ type: "profile_import" });
 		const result = screen.getByRole("status");
-		expect(result).toHaveTextContent("Perfiles importados: 2.");
-		expect(result).toHaveTextContent("Renombrados porque el nombre ya existía: quick → quick-imported.");
-		expect(result).toHaveTextContent("Conecta estas cuentas para usarlos: Anthropic.");
-		await userEvent.click(within(result).getByRole("button", { name: "Abrir cuentas" }));
+		expect(result).toHaveTextContent("Imported 2 profiles.");
+		expect(result).toHaveTextContent("Renamed because the name was taken: quick → quick-imported.");
+		expect(result).toHaveTextContent("Connect these accounts to use them: Anthropic.");
+		await userEvent.click(within(result).getByRole("button", { name: "Open accounts" }));
 		expect(send).toHaveBeenCalledWith({ type: "auth_list" });
 		expect(dispatch).toHaveBeenCalledWith({ type: "accounts", open: true });
 	});
 
 	it("hides import when there is nothing to import", () => {
 		panel(apply(base(), { ...profilesPayload, importable: false }));
-		expect(screen.queryByRole("button", { name: "Importar mis perfiles de Gentle Shell" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Import my Gentle Shell profiles" })).toBeNull();
 	});
 
 	it("closes", async () => {
 		const { dispatch } = panel();
-		await userEvent.click(screen.getByRole("button", { name: "Cerrar perfiles" }));
+		await userEvent.click(screen.getByRole("button", { name: "Close profiles" }));
 		expect(dispatch).toHaveBeenCalledWith({ type: "profiles", open: false });
 	});
 });
@@ -256,7 +253,7 @@ describe("ChatSurface profiles", () => {
 		const send = vi.fn();
 		const dispatch = vi.fn();
 		render(<ChatSurface variant="web" state={base()} send={send} dismiss={vi.fn()} dispatch={dispatch} />);
-		await userEvent.click(screen.getByRole("button", { name: "Perfiles" }));
+		await userEvent.click(screen.getByRole("button", { name: "Profiles" }));
 		expect(send).toHaveBeenCalledWith({ type: "profiles_list" });
 		expect(dispatch).toHaveBeenCalledWith({ type: "profiles", open: true });
 	});
@@ -267,7 +264,7 @@ describe("ChatSurface profiles", () => {
 			open: true,
 		});
 		render(<ChatSurface variant="web" state={state} send={vi.fn()} dismiss={vi.fn()} />);
-		expect(screen.getByRole("region", { name: "Perfiles" })).toBeInTheDocument();
+		expect(screen.getByRole("region", { name: "Profiles" })).toBeInTheDocument();
 		expect(screen.getByText("earlier question")).not.toBeVisible();
 	});
 });

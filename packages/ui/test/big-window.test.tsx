@@ -69,7 +69,7 @@ describe("big window", () => {
 		const send = show({ ...open, agentState: "thinking" });
 		send.mockClear();
 		await userEvent.click(entry(/^Trip plan/));
-		expect(screen.getByRole("alertdialog", { name: "¿Detener y cambiar?" })).toBeInTheDocument();
+		expect(screen.getByRole("alertdialog", { name: "Stop and switch?" })).toBeInTheDocument();
 		expect(send).not.toHaveBeenCalled();
 	});
 

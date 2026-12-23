@@ -10,7 +10,7 @@ export interface NativeVoiceStatus {
 	reason?: string;
 }
 
-const UNAVAILABLE = "La voz no está disponible en este equipo.";
+const UNAVAILABLE = "Voice is not available on this computer.";
 
 export async function nativeVoiceStatus(): Promise<NativeVoiceStatus> {
 	try {
@@ -64,7 +64,7 @@ export async function onNativeVoice(handlers: NativeVoiceHandlers): Promise<() =
 		}),
 		listen<{ message?: unknown }>("voice://error", (event) => {
 			const message = event.payload?.message;
-			handlers.error(typeof message === "string" && message ? message : "Se ha dejado de escuchar.");
+			handlers.error(typeof message === "string" && message ? message : "Listening stopped.");
 		}),
 	]);
 	return () => {
@@ -76,7 +76,7 @@ export async function onNativeVoice(handlers: NativeVoiceHandlers): Promise<() =
 export function startRefusal(error: unknown): string {
 	if (typeof error === "string" && error) return error;
 	if (error instanceof Error && error.message) return error.message;
-	return "No se pudo empezar a escuchar.";
+	return "Could not start listening.";
 }
 
 /**

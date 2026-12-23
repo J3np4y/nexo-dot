@@ -184,7 +184,7 @@ function Assistant({ surface }: { surface: Surface }) {
 			<div className="chat chat-web">
 				<div className="status" role="status">
 					{unreachable ??
-						"Esta página necesita tu clave de acceso. En tu equipo, ábrela desde el menú de Nexo Dot (Abrir en el navegador); en un servidor, abre el enlace con #token=<tu clave de acceso>."}
+						"This page needs your access key. On your computer, open it from the Nexo Dot menu (Open in browser); on a server, open the link with #token=<your access key>."}
 				</div>
 			</div>
 		);

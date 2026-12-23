@@ -38,8 +38,8 @@ export function PinForm({ pin, action, onPin, children }: PinFormProps) {
 			className="ask-form pin-form"
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (!PIN_PATTERN.test(value)) return setProblem("Usa de 6 a 12 dígitos.");
-				if (!pin.set && repeat !== value) return setProblem("Los dos PIN no coinciden.");
+				if (!PIN_PATTERN.test(value)) return setProblem("Use 6 to 12 digits.");
+				if (!pin.set && repeat !== value) return setProblem("The two PINs are different.");
 				onPin(value, !pin.set);
 				setValue("");
 				setRepeat("");
@@ -47,15 +47,13 @@ export function PinForm({ pin, action, onPin, children }: PinFormProps) {
 		>
 			{pin.set ? null : (
 				<p className="connector-note">
-					Elige un PIN de 6 a 12 dígitos. Lo necesitarás para cambiar conectores y permitir acciones. El
-					asistente nunca lo ve.
+					Choose a PIN of 6 to 12 digits. You will need it to change connectors and to allow actions. The
+					assistant never sees it.
 				</p>
 			)}
-			{pin.locked ? (
-				<p className="connector-note">Demasiados intentos de PIN. Vuelve a intentarlo más tarde.</p>
-			) : null}
-			{pin.set ? field("PIN", value, setValue) : field("PIN nuevo", value, setValue)}
-			{pin.set ? null : field("Repite el PIN", repeat, setRepeat)}
+			{pin.locked ? <p className="connector-note">Too many wrong PINs. Try again later.</p> : null}
+			{pin.set ? field("PIN", value, setValue) : field("New PIN", value, setValue)}
+			{pin.set ? null : field("Repeat the PIN", repeat, setRepeat)}
 			{problem ? <p role="alert">{problem}</p> : null}
 			<button type="submit" className="primary">
 				{action}
@@ -70,22 +68,22 @@ export function describePinCommand(message: ClientMessage, connectors: Connector
 	const name = (id: string) => connectors.find((c) => c.id === id)?.name ?? id;
 	switch (message.type) {
 		case "connector_mode":
-			return `¿Cambiar ${name(message.connectorId)} a ${message.mode === "read_write" ? "leer y enviar" : "solo lectura"}?`;
+			return `Switch ${name(message.connectorId)} to ${message.mode === "read_write" ? "read and send" : "read only"}?`;
 		case "connector_read_tools":
 			return `¿Fijar las herramientas de lectura de ${name(message.connectorId)}?`;
 		case "connector_connect":
 		case "connector_signin":
 		case "connector_setup":
-			return `¿Conectar ${name(message.connectorId)}?`;
+			return `Connect ${name(message.connectorId)}?`;
 		case "connector_disconnect":
-			return `¿Desconectar ${name(message.connectorId)}?`;
+			return `Disconnect ${name(message.connectorId)}?`;
 		case "connector_remove":
-			return `¿Quitar ${name(message.connectorId)}?`;
+			return `Remove ${name(message.connectorId)}?`;
 		case "connector_draft_reply":
-			return "¿Añadir el conector que ha preparado el asistente?";
+			return "Add the connector the assistant drafted?";
 		case "connector_import":
-			return `¿Importar ${message.ids.length} ${message.ids.length === 1 ? "servidor" : "servidores"}?`;
+			return `Import ${message.ids.length} ${message.ids.length === 1 ? "server" : "servers"}?`;
 		default:
-			return "¿Cambiar tus conectores?";
+			return "Change your connectors?";
 	}
 }
