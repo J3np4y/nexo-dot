@@ -2067,38 +2067,3 @@ html[data-surface="glow"] body {
 	border-color: var(--accent);
 	color: var(--accent);
 }
-
-.journal-open {
-	white-space: nowrap;
-}
-.journal-local {
-	width: min(36rem, calc(100vw - 1.5rem));
-	max-height: 85vh;
-	color: inherit;
-	background: var(--nexo-surface, #1a1e27);
-	padding: 1rem;
-	border-radius: 0.6rem;
-}
-.journal-local::backdrop {
-	background: #080a0eb0;
-}
-.journal-local header {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 0.75rem;
-}
-.journal-local label {
-	display: block;
-	margin: 0.55rem 0;
-}
-.journal-local select {
-	display: block;
-	width: 100%;
-}
-.journal-local pre {
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	max-height: 42vh;
-	overflow: auto;
-}

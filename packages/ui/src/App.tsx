@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ConnectionInfo, tokenFromLocation } from "./client.ts";
 import { ChatSurface } from "./components/ChatSurface.tsx";
 import type { ComputerControls } from "./components/Computer.tsx";
-import { DevJournal } from "./components/DevJournal.tsx";
 import { GlowSurface } from "./components/GlowSurface.tsx";
 import { computerPermissions, requestComputerPermission, setComputerYolo, stopComputer } from "./computer.ts";
 import {
@@ -183,10 +182,9 @@ function Assistant({ surface }: { surface: Surface }) {
 	if (unreachable !== undefined || missingToken) {
 		return (
 			<div className="chat chat-web">
-				{desktop && surface === "panel" && <DevJournal />}
 				<div className="status" role="status">
 					{unreachable ??
-						"This page needs your access key. On your computer, open it from the Nexo Dot menu (Open in browser); on a server, open the link with #token=<your access key>."}
+						"Esta página necesita tu clave de acceso. En tu equipo, ábrela desde el menú de Nexo Dot (Abrir en el navegador); en un servidor, abre el enlace con #token=<tu clave de acceso>."}
 				</div>
 			</div>
 		);
@@ -199,7 +197,6 @@ function Assistant({ surface }: { surface: Surface }) {
 			dismiss={dismiss}
 			dispatch={dispatch}
 			focusKey={focusKey}
-			{...(desktop && surface === "panel" ? { journal: <DevJournal /> } : {})}
 			{...(surface === "panel" ? { onHide: hidePanel } : {})}
 			{...(desktop && surface === "panel" ? { appSend } : {})}
 			{...(computer ? { computer } : {})}
