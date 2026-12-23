@@ -22,6 +22,12 @@ export function isAccountFailure(key: string, error: string): boolean {
 }
 
 /**
+ * How long a failure waits for another model of its provider to answer before it is forgotten. Dot
+ * cannot tell a broken model from no network or a rejected key: only that answer shows it was the model.
+ */
+const PROOF_MS = 5 * 60 * 1000;
+
+/**
  * Which models failed to answer lately and which one answered last, kept in a file so a restart
  * does not walk the whole list again. Keys are "provider/id". With Nexo Models installed, it is told
  * how each one did, and what other apps set aside counts here too.
@@ -31,6 +37,8 @@ export class ModelHealth {
 	private readonly now: () => number;
 	private saved: Saved = { failed: {} };
 	private readonly link: ModelsLink | undefined;
+	/** Failures Models has not been told of, with when they happened. */
+	private readonly unproven = new Map<string, number>();
 
 	constructor(file: string, now: () => number = Date.now) {
 		this.file = file;
@@ -66,6 +74,9 @@ export class ModelHealth {
 	/** Sets aside every model of the key's provider. */
 	accountFailed(key: string): void {
 		this.failed(accountKey(key));
+		// An account out of credit needs no proof.
+		this.link?.report(accountKey(key), false, SET_ASIDE_MS / 60_000);
+		this.unproven.delete(accountKey(key));
 		if (this.saved.lastGood?.startsWith(accountKey(key).slice(0, -1))) delete this.saved.lastGood;
 		this.save();
 	}
@@ -80,6 +91,17 @@ export class ModelHealth {
 		return this.link?.idle() ?? Promise.resolve();
 	}
 
+	/** `key` answered: the recent failures of its provider were the models' own fault. */
+	private tell(key: string): void {
+		this.unproven.delete(key);
+		for (const [failed, at] of this.unproven) {
+			if (accountKey(failed) !== accountKey(key)) continue;
+			this.unproven.delete(failed);
+			if (this.now() - at < PROOF_MS) this.link?.report(failed, false, SET_ASIDE_MS / 60_000);
+		}
+		this.link?.report(key, true, SET_ASIDE_MS / 60_000);
+	}
+
 	private recent(key: string): string | undefined {
 		const at = this.saved.failed[key];
 		if (!at) return undefined;
@@ -90,19 +112,19 @@ export class ModelHealth {
 		if (!this.failedAt(key)) return;
 		delete this.saved.failed[key];
 		delete this.saved.failed[accountKey(key)];
-		this.link?.report(key, true, SET_ASIDE_MS / 60_000);
+		this.unproven.delete(key);
 		this.save();
 	}
 
 	failed(key: string): void {
-		this.link?.report(key, false, SET_ASIDE_MS / 60_000);
+		if (this.link) this.unproven.set(key, this.now());
 		this.saved.failed[key] = new Date(this.now()).toISOString();
 		if (this.saved.lastGood === key) delete this.saved.lastGood;
 		this.save();
 	}
 
 	answered(key: string): void {
-		this.link?.report(key, true, SET_ASIDE_MS / 60_000);
+		this.tell(key);
 		if (this.saved.lastGood === key && !this.failedAt(key)) return;
 		delete this.saved.failed[key];
 		delete this.saved.failed[accountKey(key)];

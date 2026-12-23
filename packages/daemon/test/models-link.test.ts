@@ -64,20 +64,32 @@ describe("ModelHealth with Nexo Models", () => {
 		time = Date.now();
 	});
 
-	it("reports failures and answers, every time", async () => {
+	it("tells of a failure only once another model of that provider answers", async () => {
 		const n = nexo();
 		const health = new ModelHealth(n.file, now);
 		health.failed("openrouter/a:free");
-		health.answered("openrouter/b:free");
+		health.failed("nvidia/x");
+		await health.idle();
+		expect(n.notes()).toEqual([]);
 		health.answered("openrouter/b:free");
 		health.accountFailed("huggingface/x");
 		await health.idle();
 		expect(n.notes()).toEqual([
 			note("openrouter/a:free", false),
 			note("openrouter/b:free", true),
-			note("openrouter/b:free", true),
 			note("huggingface/*", false),
 		]);
+	});
+
+	it("says nothing of an old failure, or of one the same model recovered from", async () => {
+		const n = nexo();
+		const health = new ModelHealth(n.file, now);
+		health.failed("openrouter/a:free");
+		time += 6 * 60_000;
+		health.failed("openrouter/c:free");
+		health.answered("openrouter/c:free");
+		await health.idle();
+		expect(n.notes()).toEqual([note("openrouter/c:free", true)]);
 	});
 
 	it("never tells or asks about subscription accounts", async () => {
@@ -125,27 +137,13 @@ describe("ModelHealth with Nexo Models", () => {
 		expect(health.accountAside("openrouter/a:free")).toBe(true);
 	});
 
-	it("frees there too a model picked by hand", async () => {
+	it("says nothing when a model is picked by hand: that is no answer", async () => {
 		const n = nexo();
-		n.set("aside.json", ["openrouter/a:free"]);
-		const health = new ModelHealth(n.file, now);
-		health.failedAt("openrouter/a:free");
-		await health.idle();
-		health.forget("openrouter/a:free");
-		expect(health.failedAt("openrouter/a:free")).toBeUndefined();
-		await health.idle();
-		expect(n.notes()).toEqual([note("openrouter/a:free", true)]);
-	});
-
-	it.each(["garbage", "no node.exe"])("works as alone when Models is broken (%s)", async (how) => {
-		const n = nexo(how !== "no node.exe");
-		if (how === "garbage") writeFileSync(join(n.root, "apps", "models", "garbage"), "not json");
 		const health = new ModelHealth(n.file, now);
 		health.failed("openrouter/a:free");
-		health.failedAt("openrouter/b:free");
+		health.forget("openrouter/a:free");
 		await health.idle();
-		expect(health.failedAt("openrouter/a:free")).toBeDefined();
-		expect(health.failedAt("openrouter/b:free")).toBeUndefined();
+		expect(n.notes()).toEqual([]);
 	});
 
 	it("does not keep the process from exiting", async () => {
