@@ -18,3 +18,10 @@ Rama `feat/ventana-grande`; un solo PR, sin fusionar (publica la app). Tests: `p
 - L1. Encargo de la sesión «Coordinación Nexo» con la condición de Óscar: "No quiero que se creen conflictos con Dot el dia que toque actualizarlo".
 - L2 (23/12). Hecho T1-T4. UI y daemon en Vitest en verde (dos pruebas del daemon fallaron una vez y pasaron al repetir), `cargo test` 630 ok, prueba en copia de desarrollo con agente simulado y datos temporales. Las pruebas de navegador (Playwright) no arrancan en este equipo: "Windows stop listener initialization failed: Reparse record path".
 - L3. Enganches en archivos del original: `ChatSurface.tsx` (import y `<ConversationSidebar>`), `main.tsx` (import de la hoja). Riesgo evaluado: medium, sin revisión nativa.
+
+## T5: traducir al compilar
+
+Decisión de Óscar (vía «Coordinación Nexo», 23/12): "Si a lo que propones de Dot". Español sin cambiar las frases del original.
+
+- S5. Diccionario por archivo (`packages/ui/src/i18n/es.ts`) y complemento propio de Vite sobre el árbol del código (`traducir.ts`). Las pruebas corren en inglés; `test/traducir.test.ts` falla si una entrada ya no existe, avisa de lo no traducido y comprueba el español servido.
+- L4. Hecho. 282 pruebas de interfaz y suite completa en verde; el español compilado coincide frase a frase con el anterior. Enganches: `ChatSurface.tsx` 2, `main.tsx` 1, `vite.config.ts` 3.
