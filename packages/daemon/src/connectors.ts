@@ -116,7 +116,7 @@ export const placeholder = (key: string) => `\${input:${key}}`;
 /** The nexo-apps MCP server, inside the shared Nexo folder (nexo-core). */
 const NEXO_APPS_SERVER = join(
 	nexoRoot(dirname(fileURLToPath(import.meta.url))) ?? ".",
-	"proyectos",
+	"codigo",
 	"nexo-core",
 	"paquetes",
 	"mcp-apps",
