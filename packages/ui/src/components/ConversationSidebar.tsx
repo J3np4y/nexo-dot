@@ -1,3 +1,4 @@
+import "../menu-esc.ts";
 import type { ClientMessage } from "@nexo-dot/protocol";
 import { useEffect, useState } from "react";
 import type { DotState } from "../store.ts";
