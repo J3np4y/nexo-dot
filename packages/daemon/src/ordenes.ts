@@ -12,7 +12,7 @@ const FILE = "nexo-dot-ordenes.ts";
 
 const source = (root: string) => String.raw`// Written by Nexo Dot at every start.
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -132,6 +132,7 @@ async function queSuena(deps) {
 /**
  * Writes the order and its answer into the conversation, so the chat shows them and keeps them. The
  * answer carries the model in use: the engine takes a reopened conversation's model from its last one.
+ * False when there is no conversation file for the chat to read them from.
  */
 function anotar(ctx, pedido, hecho) {
 	const model = ctx.model;
@@ -148,6 +149,8 @@ function anotar(ctx, pedido, hecho) {
 		timestamp: Date.now(),
 		nexoOrden: true,
 	});
+	const file = ctx.sessionManager.getSessionFile();
+	return Boolean(file) && existsSync(file);
 }
 
 /** Does the order and answers what to tell the user; undefined when it is not one. */
@@ -183,13 +186,14 @@ export default (pi, deps = real) => {
 		try {
 			const hecho = await cumplir(event.text, deps);
 			if (!hecho) return seguir;
-			// Dot's screen only shows warnings and errors, so a warning is how the user sees it.
-			ctx.ui.notify(hecho, "warning");
+			let enElChat = false;
 			try {
-				anotar(ctx, event.text, hecho);
+				enElChat = anotar(ctx, event.text, hecho);
 			} catch {
 				// Already done: it only stays out of the chat, never goes to the model to be done again.
 			}
+			// Only when the chat cannot show it. Dot's screen only shows warnings and errors.
+			if (!enElChat) ctx.ui.notify(hecho, "warning");
 			return { action: "handled" };
 		} catch {
 			// It could not be done here: the model takes it, as before.

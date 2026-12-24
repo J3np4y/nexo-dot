@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 
 /** Does «sube el volumen» with the written extension on a real, new engine conversation. */
-async function order() {
+async function order(keep = true) {
 	const dir = tempDir();
 	const agentHome = join(dir, "agent");
 	mkdirSync(agentHome);
@@ -28,28 +28,34 @@ async function order() {
 		{ on: (_name: string, fn: typeof handler) => (handler = fn) },
 		{ powershell: async () => {}, apps: async () => ({}), wave: async () => {} },
 	);
-	const session = SessionManager.create(dir, join(dir, "sessions"));
+	const session = keep ? SessionManager.create(dir, join(dir, "sessions")) : SessionManager.inMemory(dir);
+	const notices: string[] = [];
 	await handler(
 		{ text: "Sube el volumen", source: "rpc" },
 		{
 			hasUI: true,
-			ui: { notify() {} },
+			ui: { notify: (text: string) => notices.push(text) },
 			sessionManager: session,
 			model: { api: "openai-completions", provider: "openrouter", id: "a/b:free" },
 		},
 	);
-	return session;
+	return { session, notices };
 }
 
 describe("orders done without a model, in the chat", () => {
 	it("are kept in the conversation, even as its first message, without changing its model", async () => {
-		const session = await order();
+		const { session, notices } = await order();
+		expect(notices).toEqual([]);
 		const history = historyFromMessages(readSessionMessages(session.getSessionFile() as string));
 		expect(history).toMatchObject([
 			{ role: "user", text: "Sube el volumen" },
 			{ role: "assistant", text: "Volumen subido." },
 		]);
 		expect(session.buildSessionContext().model).toEqual({ provider: "openrouter", modelId: "a/b:free" });
+	});
+
+	it("are told in a notice only when there is no conversation to write them in", async () => {
+		expect((await order(false)).notices).toEqual(["Volumen subido."]);
 	});
 
 	/** A bridge whose engine answers «handled», writing to the conversation what `lines` says. */
@@ -76,7 +82,7 @@ describe("orders done without a model, in the chat", () => {
 	}
 
 	const written = async () => {
-		const session = await order();
+		const { session } = await order();
 		return session
 			.getEntries()
 			.map((entry) => `${JSON.stringify(entry)}\n`)
