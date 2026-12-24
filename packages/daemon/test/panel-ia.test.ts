@@ -84,7 +84,7 @@ describe("GET /apps/v1/panel-ia", () => {
 
 	it("survives a change cut halfway", async () => {
 		const call = await start();
-		const { port } = server?.address() as AddressInfo;
+		const { port } = (server as Server).address() as AddressInfo;
 		await new Promise<void>((done) => {
 			const socket = connect(port, "127.0.0.1", () => {
 				socket.write(
