@@ -22,6 +22,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { AppApproval } from "./app-channel.ts";
 import { deleteSecret, loadSecret, type SecretPlace, saveSecret } from "./nexo-secrets.ts";
+import { PANEL_PATH } from "./panel-ia.ts";
 
 export const APPS_PREFIX = "/apps/v1/";
 const MAX_BODY = 256 * 1024;
@@ -72,6 +73,8 @@ export interface AppsServiceOptions {
 		params: Record<string, string>,
 		signal?: AbortSignal,
 	) => Promise<unknown>;
+	/** The AI panel of Dot's own UI (`panel-ia.ts`): it checks the UI's key and origin itself. */
+	panel?: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 	/** For tests: the clock of the pairing cooldown. */
 	now?: () => number;
 }
@@ -253,6 +256,11 @@ export function createAppsService(options: AppsServiceOptions) {
 	const handleApps = async function handleApps(req: IncomingMessage, res: ServerResponse): Promise<void> {
 		res.setHeader("X-Content-Type-Options", "nosniff");
 		res.setHeader("Cache-Control", "no-store");
+		if (
+			options.panel &&
+			new URL(req.url ?? "/", "http://localhost").pathname === `${APPS_PREFIX}${PANEL_PATH}`
+		)
+			return options.panel(req, res);
 		const refuse = (status: number, code: string, message: string) => {
 			res.setHeader("Connection", "close");
 			reply(res, status, { code, message });
@@ -443,6 +451,10 @@ const price = (model: PricedModel) => model.cost.input + model.cost.output;
 const keyOf = (model: PricedModel) => `${model.provider}/${model.id}`;
 
 export interface OrderOptions {
+	/** Free models the user vetoed in the AI panel. */
+	vetado?: (key: string) => boolean;
+	/** The free model the user pinned there: tried before the other free ones. */
+	fijado?: string | undefined;
 	/** Providers signed in with a subscription (see `SUBSCRIPTION_PROVIDERS`). */
 	subscriptions: ReadonlySet<string>;
 	/** Sensitive data: only subscriptions in `noTraining` (`SIN_ENTRENAMIENTO` by default). */
@@ -466,7 +478,11 @@ export function modelOrder<M extends PricedModel>(models: readonly M[], options:
 	}
 	const free = models.filter(
 		(model) =>
-			!options.subscriptions.has(model.provider) && price(model) === 0 && !options.setAside?.(keyOf(model)),
+			!options.subscriptions.has(model.provider) &&
+			price(model) === 0 &&
+			!options.setAside?.(keyOf(model)) &&
+			!options.vetado?.(keyOf(model)),
 	);
-	return [...free, ...subscribed];
+	const pinned = (model: M) => Number(keyOf(model) === options.fijado);
+	return [...free.sort((x, y) => pinned(y) - pinned(x)), ...subscribed];
 }

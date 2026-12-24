@@ -1,0 +1,142 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { type AddressInfo, connect } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAppsService, modelOrder } from "../src/apps-service.ts";
+import { ModelHealth } from "../src/model-health.ts";
+import { createPanel, type PanelData } from "../src/panel-ia.ts";
+import { readPreferences, setPreference } from "../src/preferencias.ts";
+
+const A = "openrouter/a:free";
+const B = "openrouter/b:free";
+let dir: string;
+let server: Server | undefined;
+
+beforeEach(() => {
+	dir = mkdtempSync(join(tmpdir(), "panel-ia-"));
+	writeFileSync(
+		join(dir, "openrouter-tool-models.json"),
+		JSON.stringify({ at: 1, models: ["a:free", "b:free"], free: [{ id: "a:free", name: "A" }] }),
+	);
+});
+afterEach(() => {
+	server?.close();
+	rmSync(dir, { recursive: true, force: true });
+});
+
+const quota = { data: { free_model_daily_requests: { used: 19, limit: 50, remaining: 31 } } };
+
+async function start(ask = vi.fn(async () => new Response(JSON.stringify(quota)))) {
+	const panel = createPanel({
+		dataDir: dir,
+		agentHome: join(dir, "agent"),
+		token: "ui-token",
+		origins: () => new Set(["http://ui.test"]),
+		providers: async () => [
+			{ id: "openrouter", name: "OpenRouter" },
+			{ id: "github-copilot", name: "Copilot" },
+		],
+		openrouterKey: async () => "clave-falsa",
+		fetch: ask as never,
+	});
+	const apps = createAppsService({ place: { dataDir: dir }, approve: async () => false, panel });
+	server = createServer((req, res) => void apps(req, res));
+	await new Promise<void>((done) => server?.listen(0, "127.0.0.1", done));
+	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/apps/v1/panel-ia`;
+	return (body?: object, headers: Record<string, string> = { Authorization: "Bearer ui-token" }) =>
+		fetch(url, { headers, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
+}
+
+describe("GET /apps/v1/panel-ia", () => {
+	it("answers only Dot's own UI", async () => {
+		const call = await start();
+		expect((await call(undefined, {})).status).toBe(401);
+		expect((await call(undefined, { Authorization: "Bearer otra" })).status).toBe(401);
+		const foreign = { Authorization: "Bearer ui-token", Origin: "http://evil.test" };
+		expect((await call(undefined, foreign)).status).toBe(403);
+	});
+
+	it("measures OpenRouter, counts Dot's requests and never sends the key", async () => {
+		const health = new ModelHealth(join(dir, "model-health.json"));
+		health.answered(A);
+		health.failed(B);
+		health.accountFailed(B);
+		const call = await start();
+		const text = await (await call()).text();
+		expect(text).not.toContain("clave-falsa");
+		const data = JSON.parse(text) as PanelData;
+		expect(data.cuotas).toHaveLength(1);
+		expect(data.cuotas[0]).toMatchObject({
+			cuota: { estado: "medido", restantes: 31, limite: 50 },
+			hoy: { bien: 1, mal: 1 },
+		});
+		expect(data.modelos.map((m) => m.nombre)).toEqual(["A", "b:free"]);
+		expect(data.modelos[1]?.apartado).toBeTruthy();
+	});
+
+	it("says it could not ask, without inventing a number", async () => {
+		const call = await start(vi.fn(async () => new Response("no", { status: 500 })));
+		const data = (await (await call()).json()) as PanelData;
+		expect(data.cuotas[0]?.cuota).toEqual({ estado: "no-disponible" });
+	});
+
+	it("survives a change cut halfway", async () => {
+		const call = await start();
+		const { port } = (server as Server).address() as AddressInfo;
+		await new Promise<void>((done) => {
+			const socket = connect(port, "127.0.0.1", () => {
+				socket.write(
+					"POST /apps/v1/panel-ia HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ui-token\r\nContent-Length: 100\r\n\r\n{",
+				);
+				setTimeout(() => {
+					socket.destroy();
+					done();
+				}, 50);
+			});
+		});
+		await new Promise((done) => setTimeout(done, 50));
+		expect((await call()).status).toBe(200);
+	});
+
+	it("pins and vetoes only the free models of the list", async () => {
+		const call = await start();
+		expect((await call({ modelo: "openai/gpt", accion: "vetar" })).status).toBe(400);
+		expect((await call({ modelo: A, accion: "borrar" })).status).toBe(400);
+		await call({ modelo: A, accion: "fijar" });
+		await call({ modelo: A, accion: "vetar" });
+		expect(readPreferences(dir)).toEqual({ vetados: [A] });
+	});
+});
+
+describe("pinned and vetoed models", () => {
+	const models = ["a:free", "b:free", "c:free"].map((id) => ({ provider: "openrouter", id }));
+	const order = (health: ModelHealth) => health.order(models).map((m) => m.id);
+
+	it("puts the pinned one first unless it failed, and leaves the vetoed out", () => {
+		const health = new ModelHealth(join(dir, "model-health.json"));
+		health.answered("openrouter/c:free");
+		setPreference(dir, B, "fijar");
+		setPreference(dir, A, "vetar");
+		expect(order(health)).toEqual(["b:free", "c:free"]);
+		health.failed(B);
+		expect(order(health)).toEqual(["c:free", "b:free"]);
+	});
+
+	it("lifts the veto of a model picked by hand", () => {
+		const health = new ModelHealth(join(dir, "model-health.json"));
+		setPreference(dir, A, "vetar");
+		expect(health.vetoed(A)).toBe(true);
+		health.forget(A);
+		expect(health.vetoed(A)).toBe(false);
+	});
+
+	it("never picks a vetoed model for another app's request", () => {
+		const priced = ["a", "b"].map((id) => ({ provider: "openrouter", id, cost: { input: 0, output: 0 } }));
+		const picked = modelOrder(priced, { subscriptions: new Set(), vetado: (key) => key === "openrouter/a" });
+		expect(picked.map((m) => m.id)).toEqual(["b"]);
+		const pinned = modelOrder(priced, { subscriptions: new Set(), fijado: "openrouter/b" });
+		expect(pinned.map((m) => m.id)).toEqual(["b", "a"]);
+	});
+});

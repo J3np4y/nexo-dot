@@ -109,6 +109,12 @@ export class ToolModels {
 		return saved?.free ? new Set(saved.free.map((m) => `openrouter/${m.id}`)) : undefined;
 	}
 
+	/** The names OpenRouter gives the free models, by "openrouter/<id>" key. */
+	names(): Map<string, string> {
+		const saved = read(this.current) ?? read(this.backup);
+		return new Map((saved?.free ?? []).flatMap((m) => (m.name ? [[`openrouter/${m.id}`, m.name]] : [])));
+	}
+
 	/**
 	 * Asks OpenRouter when the list is missing or older than `maxAge`. A failure keeps the files as
 	 * they are. Says whether a new list was saved.

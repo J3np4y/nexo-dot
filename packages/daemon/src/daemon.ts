@@ -45,6 +45,7 @@ import {
 import { mascotaReal } from "./mascota.ts";
 import { MCP_PREFIX, McpProxy, type ProxiedConnector, type UpstreamCredentials } from "./mcp-proxy.ts";
 import { NexoSecretSource } from "./nexo-secret-source.ts";
+import { createPanel } from "./panel-ia.ts";
 import { writePrivateFile } from "./private-file.ts";
 import { privateReadRefusal } from "./private-reads.ts";
 import { defaultImportPath, ProfileStore } from "./profiles.ts";
@@ -473,6 +474,19 @@ async function startClaimedDaemon(
 		!vps && options.nexoSecrets
 			? createAppsService({
 					place: { dataDir: options.dataDir },
+					panel: createPanel({
+						dataDir: options.dataDir,
+						agentHome,
+						token,
+						origins: () => allowedOrigins(port, options),
+						providers: async () => {
+							const runtime = await authRuntime();
+							return runtime
+								.getProviders()
+								.filter((provider) => runtime.getProviderAuthStatus(provider.id).configured);
+						},
+						openrouterKey: async () => (await authRuntime()).apiKey?.("openrouter"),
+					}),
 					approve: (request, signal) => bridge.askInApp(request, signal),
 					complete: async (request, signal) => {
 						const runtime = await authRuntime();

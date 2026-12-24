@@ -36,17 +36,24 @@ export default (pi) => {
 		if (saved.defaultProvider === model.provider && saved.defaultModel === model.id) return;
 		const list = read(join(DATA, "openrouter-tool-models.json"));
 		const free = new Set((list.free ?? []).map((m) => m.id));
-		if (free.size === 0 || free.has(model.id)) return;
+		const prefs = read(join(DATA, "panel-ia.json")) ?? {};
+		const vetoed = new Set(prefs.vetados ?? []);
+		const current = "openrouter/" + model.id;
+		// A free model stays, unless vetoed or another one is pinned.
+		const keep = free.has(model.id) && !vetoed.has(current) && (!prefs.fijado || prefs.fijado === current);
+		if (free.size === 0 || keep) return;
 		const tools = new Set(list.models ?? []);
 		const health = read(join(DATA, "model-health.json"));
 		const failed = (m) =>
 			Date.now() - Date.parse(health.failed?.[m.provider + "/" + m.id] ?? 0) < ${SET_ASIDE_MS};
 		const usable = ctx.modelRegistry
 			.getAvailable()
-			.filter((m) => m.provider === "openrouter" && free.has(m.id) && tools.has(m.id) && !failed(m));
-		const next = usable.find((m) => "openrouter/" + m.id === health.lastGood) ?? usable[0];
+			.filter((m) => m.provider === "openrouter" && free.has(m.id) && tools.has(m.id) && !failed(m))
+			.filter((m) => !vetoed.has("openrouter/" + m.id));
+		const find = (key) => usable.find((m) => "openrouter/" + m.id === key);
+		const next = find(prefs.fijado) ?? find(health.lastGood) ?? usable[0];
 		// Not saved as the default: the user's own choice stays as it was.
-		if (next) await pi.setModel(next);
+		if (next && next.id !== model.id) await pi.setModel(next);
 	});
 };
 `;

@@ -10,6 +10,7 @@ import {
 	type ToolSpec,
 } from "./apps-service.ts";
 import { ModelHealth } from "./model-health.ts";
+import { preferencesOfEngine } from "./preferencias.ts";
 import { presentText } from "./white-label.ts";
 
 type PromptRequest = {
@@ -62,6 +63,8 @@ export interface AuthRuntime {
 	complete?: Complete;
 	/** Whether `complete` has a model it may use now, for sensitive data or not (L18). */
 	ready?: (sensitive: boolean) => Promise<boolean>;
+	/** The key the engine uses for a provider, for the AI panel's quota; never sent to the UI. */
+	apiKey?: (provider: string) => Promise<string | undefined>;
 }
 
 /** Models one quick request tries before giving up (L18). */
@@ -116,6 +119,9 @@ export async function createModelAuthRuntime(agentHome: string, cwd: string): Pr
 			subscriptions,
 			sensitive,
 			setAside: (key) => health.failedAt(key) !== undefined,
+			// Vetoed in the AI panel: never picked by itself.
+			vetado: (key) => preferencesOfEngine(agentHome).vetados.includes(key),
+			fijado: preferencesOfEngine(agentHome).fijado,
 		});
 	};
 	return {
@@ -132,6 +138,7 @@ export async function createModelAuthRuntime(agentHome: string, cwd: string): Pr
 			return (await runtime.getAuth("openai"))?.auth.apiKey || undefined;
 		},
 		ready: async (sensitive) => (await quickModels(sensitive)).length > 0,
+		apiKey: async (provider) => (await runtime.getAuth(provider))?.auth.apiKey || undefined,
 		complete: async (request, signal) => {
 			const candidates = (await quickModels(request.sensitive === true)).slice(0, MAX_MODEL_TRIES);
 			if (candidates.length === 0)

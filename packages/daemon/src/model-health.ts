@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { ModelsLink } from "./models-link.ts";
+import { count, readPreferences, setPreference } from "./preferencias.ts";
 
 /** How long a model that did not answer is set aside. */
 export const SET_ASIDE_MS = 6 * 60 * 60 * 1000;
@@ -108,7 +109,14 @@ export class ModelHealth {
 		return this.now() - Date.parse(at) < SET_ASIDE_MS ? at : undefined;
 	}
 
+	/** Vetoed in the AI panel: Dot does not stay on it by itself. */
+	vetoed(key: string): boolean {
+		return readPreferences(dirname(this.file)).vetados.includes(key);
+	}
+
+	/** The user picked it by hand: its failure and its veto no longer count. */
 	forget(key: string): void {
+		if (this.vetoed(key)) setPreference(dirname(this.file), key, "quitar");
 		if (!this.failedAt(key)) return;
 		delete this.saved.failed[key];
 		delete this.saved.failed[accountKey(key)];
@@ -117,6 +125,7 @@ export class ModelHealth {
 	}
 
 	failed(key: string): void {
+		count(`${this.file}.conteo.json`, key, false, this.now());
 		if (this.link) this.unproven.set(key, this.now());
 		this.saved.failed[key] = new Date(this.now()).toISOString();
 		if (this.saved.lastGood === key) delete this.saved.lastGood;
@@ -124,6 +133,7 @@ export class ModelHealth {
 	}
 
 	answered(key: string): void {
+		count(`${this.file}.conteo.json`, key, true, this.now());
 		this.tell(key);
 		if (this.saved.lastGood === key && !this.failedAt(key)) return;
 		delete this.saved.failed[key];
@@ -134,15 +144,21 @@ export class ModelHealth {
 
 	/**
 	 * The order to try models in after `current` failed: the one that answered last, then the
-	 * others in list order from after `current`, and the ones set aside at the end.
+	 * others in list order from after `current`, and the ones set aside at the end. The model the
+	 * user pinned goes before all unless set aside, and the vetoed ones are left out.
 	 */
 	order<T extends { provider: string; id: string }>(models: T[], current?: string): T[] {
 		const key = (m: T) => `${m.provider}/${m.id}`;
 		const start = current ? models.findIndex((m) => key(m) === current) + 1 : 0;
-		const rotated = [...models.slice(start), ...models.slice(0, start)];
+		const { fijado, vetados } = readPreferences(dirname(this.file));
+		const rotated = [...models.slice(start), ...models.slice(0, start)].filter(
+			(m) => !vetados.includes(key(m)),
+		);
 		// The last one to answer goes first, unless another app has set it aside since.
 		const { lastGood } = this.saved;
-		const first = lastGood && !this.sharedAt(lastGood) ? lastGood : undefined;
+		const pinned =
+			fijado && rotated.some((m) => key(m) === fijado) && !this.failedAt(fijado) ? fijado : undefined;
+		const first = pinned ?? (lastGood && !this.sharedAt(lastGood) ? lastGood : undefined);
 		const good = rotated.filter((m) => key(m) === first);
 		const fresh = rotated.filter((m) => key(m) !== first && !this.failedAt(key(m)));
 		const aside = rotated.filter((m) => key(m) !== first && this.failedAt(key(m)));
