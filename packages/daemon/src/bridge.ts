@@ -41,6 +41,9 @@ import { directAccess, type EngineAccess } from "./engine-access.ts";
 import { DRAFT_STATUS_KEY } from "./extensions/approval-guard.ts";
 import { caraDeEstado, type MascotaSink } from "./mascota.ts";
 import { isAccountFailure, ModelHealth } from "./model-health.ts";
+// NEXO: mostrar en el chat las órdenes hechas sin IA — ver docs/cambios-sobre-gentle-dot.md
+import { mensajesDeOrden } from "./orden-en-chat.ts";
+// NEXO: fin
 import { describeTool, textOf } from "./presentation.ts";
 import {
 	LiveModelSwitch,
@@ -977,6 +980,16 @@ export class DotBridge {
 		this.refreshState();
 		try {
 			const response = await starting.accepted;
+			// NEXO: mostrar en el chat las órdenes hechas sin IA — ver docs/cambios-sobre-gentle-dot.md
+			if ((response.data as { disposition?: string } | undefined)?.disposition === "handled") {
+				const orden = this.engine(() =>
+					mensajesDeOrden(this.supervisor.sessionFile, history?.offset ?? 0, () => ++this.nextMessage),
+				);
+				for (const payload of orden) this.broadcast(payload);
+				// The first message names a new conversation.
+				if (orden.length > 0) this.broadcast(this.conversationsPayload());
+			}
+			// NEXO: fin
 			if (
 				(response.data as { disposition?: string } | undefined)?.disposition === "handled" &&
 				this.promptRun === starting
