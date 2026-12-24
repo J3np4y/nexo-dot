@@ -13,7 +13,13 @@ const registro = {
 };
 
 /** Writes the extension the way the daemon does, loads it and sends one message. */
-async function send(text: string, event: object = {}, fails = false) {
+interface Wave {
+	playing: boolean;
+	track?: { title: string };
+	now?: { style: { genre: string; mood: string } };
+}
+
+async function send(text: string, event: object = {}, fails = false, wave?: Wave) {
 	const dir = tempDir();
 	const agentHome = join(dir, "agent");
 	mkdirSync(agentHome);
@@ -33,6 +39,10 @@ async function send(text: string, event: object = {}, fails = false) {
 			powershell: async (script: string) => {
 				if (fails) throw new Error("no");
 				done.push(script);
+			},
+			wave: async (cmd: string) => {
+				if (wave && cmd !== "state") done.push(`wave ${cmd}`);
+				return wave;
 			},
 			apps: async () => ({
 				leerRegistro: () => registro,
@@ -65,6 +75,39 @@ describe("direct orders", () => {
 		const result = await send(text);
 		expect(result.action).toBe("handled");
 		expect(result.done[0]).toContain(expected);
+	});
+
+	const youtube = { playing: true, track: { title: "Soft Lofi" } };
+
+	it.each(["pausa la música", "Pausa la música.", "PAUSA LA MUSICA"])(
+		"«%s» pauses Wave's YouTube",
+		async (text) => {
+			expect(await send(text, {}, false, youtube)).toEqual({
+				action: "handled",
+				done: ["wave pause"],
+				told: ["Música en pausa."],
+			});
+		},
+	);
+
+	it.each(["¿Qué suena?", "que suena", "¿Qué música está sonando?"])("answers «%s»", async (text) => {
+		expect((await send(text, {}, false, youtube)).told).toEqual(["Suena en Wave: Soft Lofi (YouTube)."]);
+	});
+
+	it("says what the generated music is, and that it is paused", async () => {
+		const lofi = { playing: false, now: { style: { genre: "lofi", mood: "" } } };
+		expect((await send("qué suena", {}, false, lofi)).told).toEqual(["Wave está en pausa: lofi."]);
+	});
+
+	it("says without a model that Wave is closed", async () => {
+		expect((await send("¿qué suena?")).told).toEqual(["Wave no está abierta."]);
+		const paused = await send("pausa la música", {}, true);
+		expect(paused.action).toBe("handled");
+		expect(paused.told).toEqual(["Wave no está abierta y no suena nada más."]);
+	});
+
+	it("resumes Wave", async () => {
+		expect((await send("reanuda la música", {}, false, { playing: false })).done).toEqual(["wave play"]);
 	});
 
 	it.each([
