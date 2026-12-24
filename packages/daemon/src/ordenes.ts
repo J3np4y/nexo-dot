@@ -1,0 +1,111 @@
+/**
+ * Simple orders ("abre Hydra", "pausa la música", "sube el volumen") are done at once and without a
+ * model. An extension in Dot's own engine home answers them before the model sees them; anything it
+ * is not sure about goes to the model as always. Plain text for the same reason as free-model.ts.
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { nexoRoot } from "./nexo-secrets.ts";
+
+const FILE = "nexo-dot-ordenes.ts";
+
+const source = (root: string) => String.raw`// Written by Nexo Dot at every start.
+import { execFile } from "node:child_process";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+
+const ROOT = ${JSON.stringify(root)};
+// Never Nexo Home (the house), nor Dot itself.
+const NUNCA = new Set(["homehub", "dot"]);
+
+const PAUSA = [
+	"Add-Type -AssemblyName System.Runtime.WindowsRuntime",
+	"$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation*' })[0]",
+	"function Wait-Op($op, $type) { $task = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); [void]$task.Wait(5000); $task.Result }",
+	"$manager = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]",
+	"$session = (Wait-Op ($manager::RequestAsync()) $manager).GetCurrentSession()",
+];
+
+// Asks Windows to pause or play, never to toggle: "pausa" must not start a paused song.
+const medios = (orden) => [...PAUSA, "if (-not $session -or -not (Wait-Op ($session." + orden + "()) ([bool]))) { exit 3 }"].join("; ");
+// The volume keys, five steps of 2 %.
+const volumen = (tecla) => "$w = New-Object -ComObject WScript.Shell; 1..5 | ForEach-Object { $w.SendKeys([string][char]" + tecla + ") }";
+
+const ORDENES = [
+	[/^(pausa|pausar|para|deten) (la )?musica$/, medios("TryPauseAsync"), "Música en pausa."],
+	[/^(reanuda|continua|sigue con) (la )?musica$/, medios("TryPlayAsync"), "Música en marcha."],
+	[/^(sube|subir) (el )?volumen$/, volumen(175), "Volumen subido."],
+	[/^(baja|bajar) (el )?volumen$/, volumen(174), "Volumen bajado."],
+];
+
+const limpiar = (texto) =>
+	texto
+		.toLowerCase()
+		.normalize("NFD")
+		.replace(/\p{M}/gu, "")
+		.replace(/[¡!.]/g, "")
+		.replace(/\s+/g, " ")
+		.trim()
+		.replace(/^por favor,? /, "")
+		.replace(/,? por favor$/, "");
+
+const real = {
+	powershell: (script) =>
+		promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+			timeout: 10000,
+			windowsHide: true,
+		}),
+	apps: () => import(pathToFileURL(join(ROOT, "proyectos", "nexo-core", "paquetes", "apps", "src", "index.ts")).href),
+};
+
+/** Does the order and answers what to tell the user; undefined when it is not one. */
+async function cumplir(texto, deps) {
+	const pedido = limpiar(texto);
+	const orden = ORDENES.find(([patron]) => patron.test(pedido));
+	if (orden) {
+		await deps.powershell(orden[1]);
+		return orden[2];
+	}
+	const nombre = /^(?:abre|abrir|abreme) (?:nexo )?(.+)$/.exec(pedido)?.[1];
+	if (!nombre) return;
+	const apps = await deps.apps();
+	const registro = apps.leerRegistro(ROOT);
+	const app = registro.apps.find(
+		(a) => !NUNCA.has(a.id) && a.lanzar && a.estado !== "futura" && limpiar(a.nombre).replace(/^nexo /, "") === nombre,
+	);
+	if (!app) return;
+	apps.abrirApp(registro, app.id, { raiz: ROOT });
+	return "Abriendo " + app.nombre + ".";
+}
+
+export default (pi, deps = real) => {
+	pi.on("input", async (event, ctx) => {
+		const seguir = { action: "continue" };
+		// Only what the user just asked in the chat, with nothing attached and nothing running.
+		if (!ctx.hasUI || event.source === "extension" || event.streamingBehavior || event.images?.length) return seguir;
+		try {
+			const hecho = await cumplir(event.text, deps);
+			if (!hecho) return seguir;
+			// Dot's screen only shows warnings and errors, so a warning is how the user sees it.
+			ctx.ui.notify(hecho, "warning");
+			return { action: "handled" };
+		} catch {
+			// It could not be done here: the model takes it, as before.
+			return seguir;
+		}
+	});
+};
+`;
+
+/** Only into the engine home Dot owns, and only inside a Nexo folder. */
+export function writeOrdenesExtension(
+	dataDir: string,
+	agentHome: string,
+	root = nexoRoot(resolve(dataDir)),
+): void {
+	if (!root || resolve(agentHome) !== resolve(dataDir, "agent")) return;
+	const dir = join(agentHome, "extensions");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(join(dir, FILE), source(root));
+}
