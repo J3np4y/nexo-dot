@@ -73,11 +73,18 @@ describe("big window", () => {
 		expect(send).not.toHaveBeenCalled();
 	});
 
-	it("deletes only after confirming", async () => {
-		const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+	// Inside the desktop app window.confirm answers later, with a promise.
+	it("deletes only after an explicit yes", async () => {
+		const later = (value: unknown) => value as boolean;
+		const confirm = vi
+			.spyOn(window, "confirm")
+			.mockReturnValueOnce(later(Promise.resolve(false)))
+			.mockImplementationOnce(() => later(Promise.reject(new Error("not allowed"))))
+			.mockReturnValueOnce(later(Promise.resolve(true)));
 		const send = show();
 		send.mockClear();
 		const remove = () => within(sidebar()).getByRole("button", { name: "Eliminar «Trip plan»" });
+		await userEvent.click(remove());
 		await userEvent.click(remove());
 		expect(send).not.toHaveBeenCalled();
 		await userEvent.click(remove());

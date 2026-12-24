@@ -83,8 +83,12 @@ function Sidebar({ state, send, ready, switchTo }: Omit<ConversationSidebarProps
 								aria-label={`Eliminar «${title}»`}
 								title="Eliminar conversación"
 								disabled={!ready}
-								onClick={() => {
-									if (window.confirm(`¿Eliminar «${title}»?`)) {
+								onClick={async () => {
+									// The desktop app answers later: only an explicit yes deletes.
+									const yes = await Promise.resolve(window.confirm(`¿Eliminar «${title}»?`)).catch(
+										() => false,
+									);
+									if (yes === true) {
 										send({ type: "delete_conversation", conversationId: id });
 									}
 								}}
