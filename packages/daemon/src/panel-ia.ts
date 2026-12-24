@@ -193,7 +193,7 @@ export function createPanel(options: PanelOptions) {
 		return a.length === b.length && timingSafeEqual(a, b);
 	};
 
-	return async function handlePanel(req: IncomingMessage, res: ServerResponse): Promise<void> {
+	async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
 		res.setHeader("Cache-Control", "no-store");
 		const refuse = (status: number, code: string) => {
 			res.setHeader("Connection", "close");
@@ -238,5 +238,16 @@ export function createPanel(options: PanelOptions) {
 		}
 		if (req.method !== "GET") return refuse(405, "method_not_allowed");
 		reply(res, 200, { cuotas: await quotas(), ...(await models()) } satisfies PanelData);
+	}
+
+	// Nothing awaits the handler: a request cut halfway or a file that cannot be written must not
+	// end the daemon.
+	return async function handlePanel(req: IncomingMessage, res: ServerResponse): Promise<void> {
+		try {
+			await handle(req, res);
+		} catch {
+			if (res.headersSent || req.destroyed) res.destroy();
+			else reply(res, 500, { code: "failed" });
+		}
 	};
 }

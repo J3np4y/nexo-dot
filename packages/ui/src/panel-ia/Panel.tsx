@@ -53,8 +53,8 @@ function Cuota({ cuenta }: { cuenta: Cuenta }) {
 function Cuotas({ datos }: { datos: Datos }) {
 	return (
 		<>
-			<h2>Gratis</h2>
-			{datos.cuotas.length === 0 ? <p>No hay ningún proveedor gratuito con cuenta en Dot.</p> : null}
+			<h2>Cuentas con clave</h2>
+			{datos.cuotas.length === 0 ? <p>No hay ninguna cuenta con clave en Dot.</p> : null}
 			{datos.cuotas.map((cuenta) => (
 				<Cuota key={cuenta.id} cuenta={cuenta} />
 			))}
@@ -86,7 +86,7 @@ function Modelos({ datos, mandar }: { datos: Datos; mandar: (m: string, a: Accio
 		<>
 			<p className="ia-muted">
 				Gratuitos que Dot usa cuando elige solo. <b>Fijar</b> lo pone primero; <b>Vetar</b> impide que lo
-				elija. Lo que elijas a mano no cambia.
+				elija. Si eliges a mano un vetado, se le quita el veto.
 			</p>
 			{lista.length === 0 ? <p>Todavía no hay lista de modelos gratuitos.</p> : null}
 			<ul>

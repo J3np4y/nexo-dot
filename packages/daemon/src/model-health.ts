@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { ModelsLink } from "./models-link.ts";
-import { count, readPreferences } from "./preferencias.ts";
+import { count, readPreferences, setPreference } from "./preferencias.ts";
 
 /** How long a model that did not answer is set aside. */
 export const SET_ASIDE_MS = 6 * 60 * 60 * 1000;
@@ -109,7 +109,14 @@ export class ModelHealth {
 		return this.now() - Date.parse(at) < SET_ASIDE_MS ? at : undefined;
 	}
 
+	/** Vetoed in the AI panel: Dot does not stay on it by itself. */
+	vetoed(key: string): boolean {
+		return readPreferences(dirname(this.file)).vetados.includes(key);
+	}
+
+	/** The user picked it by hand: its failure and its veto no longer count. */
 	forget(key: string): void {
+		if (this.vetoed(key)) setPreference(dirname(this.file), key, "quitar");
 		if (!this.failedAt(key)) return;
 		delete this.saved.failed[key];
 		delete this.saved.failed[accountKey(key)];

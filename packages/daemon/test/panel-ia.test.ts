@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,6 +82,24 @@ describe("GET /apps/v1/panel-ia", () => {
 		expect(data.cuotas[0]?.cuota).toEqual({ estado: "no-disponible" });
 	});
 
+	it("survives a change cut halfway", async () => {
+		const call = await start();
+		const { port } = server?.address() as AddressInfo;
+		await new Promise<void>((done) => {
+			const socket = connect(port, "127.0.0.1", () => {
+				socket.write(
+					"POST /apps/v1/panel-ia HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ui-token\r\nContent-Length: 100\r\n\r\n{",
+				);
+				setTimeout(() => {
+					socket.destroy();
+					done();
+				}, 50);
+			});
+		});
+		await new Promise((done) => setTimeout(done, 50));
+		expect((await call()).status).toBe(200);
+	});
+
 	it("pins and vetoes only the free models of the list", async () => {
 		const call = await start();
 		expect((await call({ modelo: "openai/gpt", accion: "vetar" })).status).toBe(400);
@@ -104,6 +122,14 @@ describe("pinned and vetoed models", () => {
 		expect(order(health)).toEqual(["b:free", "c:free"]);
 		health.failed(B);
 		expect(order(health)).toEqual(["c:free", "b:free"]);
+	});
+
+	it("lifts the veto of a model picked by hand", () => {
+		const health = new ModelHealth(join(dir, "model-health.json"));
+		setPreference(dir, A, "vetar");
+		expect(health.vetoed(A)).toBe(true);
+		health.forget(A);
+		expect(health.vetoed(A)).toBe(false);
 	});
 
 	it("never picks a vetoed model for another app's request", () => {

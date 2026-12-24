@@ -1417,7 +1417,7 @@ export class DotBridge {
 		try {
 			const running = await this.runningModel();
 			const key = running ? `${running.provider}/${running.id}` : undefined;
-			if (!key || !this.modelHealth.failedAt(key)) return;
+			if (!key || !(this.modelHealth.failedAt(key) || this.modelHealth.vetoed(key))) return;
 			const next = (await this.fallbackModels(key)).find(
 				(m) => !this.modelHealth.failedAt(`${m.provider}/${m.id}`),
 			);
