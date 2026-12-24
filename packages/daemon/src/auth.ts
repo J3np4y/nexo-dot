@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { AuthEvent, AuthMethod, AuthPrompt, AuthProvider, ServerPayload } from "@nexo-dot/protocol";
 import {
 	answerWithTools,
@@ -10,7 +10,7 @@ import {
 	type ToolSpec,
 } from "./apps-service.ts";
 import { ModelHealth } from "./model-health.ts";
-import { readPreferences } from "./preferencias.ts";
+import { preferencesOfEngine } from "./preferencias.ts";
 import { presentText } from "./white-label.ts";
 
 type PromptRequest = {
@@ -120,8 +120,8 @@ export async function createModelAuthRuntime(agentHome: string, cwd: string): Pr
 			sensitive,
 			setAside: (key) => health.failedAt(key) !== undefined,
 			// Vetoed in the AI panel: never picked by itself.
-			vetado: (key) => readPreferences(dirname(agentHome)).vetados.includes(key),
-			fijado: readPreferences(dirname(agentHome)).fijado,
+			vetado: (key) => preferencesOfEngine(agentHome).vetados.includes(key),
+			fijado: preferencesOfEngine(agentHome).fijado,
 		});
 	};
 	return {

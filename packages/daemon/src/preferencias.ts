@@ -43,6 +43,9 @@ export function readPreferences(dataDir: string): Preferences {
 	};
 }
 
+/** The same, from the engine's home, which sits inside Dot's data folder. */
+export const preferencesOfEngine = (agentHome: string) => readPreferences(dirname(agentHome));
+
 export type Action = "fijar" | "vetar" | "quitar";
 
 /** Pinning lifts a veto and vetoing unpins: a model is never both. */
