@@ -326,8 +326,8 @@ export function ChatSurface({
 								aria-label="Delete conversation"
 								title="Delete conversation"
 								disabled={!ready}
-								onClick={() => {
-									if (window.confirm(`Delete "${conversation.title}"?`)) {
+								onClick={async () => {
+									if (await window.confirm(`Delete "${conversation.title}"?`)) {
 										send({ type: "delete_conversation", conversationId: conversation.id });
 									}
 								}}
