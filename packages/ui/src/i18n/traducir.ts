@@ -187,6 +187,29 @@ export function translate(source: string, file: string, phrases: Phrases): Resul
 	return { code, used, missing };
 }
 
+/** Texts that arrive while running: where the original shows them, they go through `avisos.ts`. */
+const LIVE: Record<string, { from: string; to: string; use: string }[]> = {
+	"store.ts": [
+		{
+			from: "return addNotice(state, message.level, message.message);",
+			to: "return conAviso(state, message.message, (s, text) => addNotice(s, message.level, text));",
+			use: 'import { conAviso } from "./i18n/avisos.ts";',
+		},
+	],
+	"components/AskCard.tsx": [
+		{
+			from: "{ask.title}</p>",
+			to: "{avisoEnEspanol(ask.title)}</p>",
+			use: 'import { avisoEnEspanol } from "../i18n/avisos.ts";',
+		},
+		{
+			from: "{ask.message}</p>",
+			to: "{avisoEnEspanol(ask.message)}</p>",
+			use: "",
+		},
+	],
+};
+
 /** The Vite plugin. Tests run on the original English, so it stays out of them. */
 export function traducir(dictionary: Record<string, Phrases>): Plugin {
 	return {
@@ -195,9 +218,16 @@ export function traducir(dictionary: Record<string, Phrases>): Plugin {
 		apply: (_config, env) => env.mode !== "test",
 		transform(source, id) {
 			const file = id.split("?")[0]?.split("/src/")[1];
-			const phrases = file ? dictionary[file] : undefined;
+			const phrases = file ? (dictionary[file] ?? (LIVE[file] ? {} : undefined)) : undefined;
 			if (!phrases || !file) return null;
-			const { code, used } = translate(source, file, phrases);
+			const translated = translate(source, file, phrases);
+			const { used } = translated;
+			let { code } = translated;
+			for (const { from, to, use } of LIVE[file] ?? []) {
+				if (!code.includes(from)) this.warn(`Sin conectar en ${file}: ${from}`);
+				// Imports go last so the lines stay where they were.
+				else code = `${code.replaceAll(from, to)}${use && `\n${use}`}`;
+			}
 			for (const phrase of Object.keys(phrases)) {
 				if (!used.has(phrase)) this.warn(`Sin usar en ${file}: ${phrase}`);
 			}
