@@ -16,6 +16,9 @@ mod shell;
 pub mod shortcut;
 pub mod status;
 pub mod temas;
+// NEXO: módulo propio de la ventana del panel — ver docs/cambios-sobre-gentle-dot.md
+pub mod ventana;
+// NEXO: fin
 pub mod voice;
 
 pub use shell::run;
