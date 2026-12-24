@@ -53,6 +53,7 @@ la orden y la respuesta en la conversación, y ese archivo las lee para las vent
 | Modelos gratis y reintentos (`bridge`, `conversations`, `protocol`, `store`) | cambiar de modelo cuando uno falla | revisar a mano; las pruebas cubren estos casos |
 | Envíos y «Stop» (`bridge`, `supervisor`, `useAttachments`) | carreras al parar, reenviar o cambiar de chat | igual; si el original ya lo arregla, quedarse con el suyo |
 | Apps de Nexo y permisos (`connectors`, `mcp-proxy`, `auth`, `approval-guard`, `daemon`) | abrir apps, servicio para otras apps y lecturas privadas | revisar a mano: afecta a la seguridad |
+| `vite` 8.4.5 (`packages/ui/package.json`, `pnpm-lock.yaml`) | aviso de seguridad GHSA-p4f5-76q4-ffq7 del servidor de desarrollo | quedarse con la versión más nueva, nunca por debajo de 8.4.5 |
 | `Cargo.lock`, `pnpm-lock.yaml` | dependencias | coger el del original y regenerar |
 
 ## Lista completa
