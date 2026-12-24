@@ -247,6 +247,9 @@ fn hide_panel(app: AppHandle) -> CommandResult {
     if shell.full_screen.lock().unwrap().is_none() {
         if let Ok(rect) = rect_of(&panel) {
             *shell.panel_spot.lock().unwrap() = Some((rect.x, rect.y));
+            // NEXO: recordar el sitio de la ventana — ver docs/cambios-sobre-gentle-dot.md
+            crate::ventana::guardar(&shell.config.data_dir, (rect.x, rect.y));
+            // NEXO: fin
         }
     }
     #[cfg(windows)]
@@ -277,6 +280,9 @@ fn set_panel_fullscreen(app: AppHandle, on: bool) -> CommandResult<bool> {
         }
         (false, Some(before)) => {
             set_frame(&panel, geometry::restore_rect(before, &monitors, EDGE_MARGIN))?;
+            // NEXO: el panel no crece al salir de pantalla completa — ver docs/cambios-sobre-gentle-dot.md
+            crate::ventana::ajustar_tamano(&panel, (before.width, before.height));
+            // NEXO: fin
             *full_screen = None;
         }
         _ => {}
@@ -980,6 +986,9 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
                 shortcut: Mutex::new(None),
                 memory: Mutex::new(config.memory.clone()),
             });
+            // NEXO: recordar el sitio de la ventana — ver docs/cambios-sobre-gentle-dot.md
+            *handle.state::<Shell>().panel_spot.lock().unwrap() = crate::ventana::leer(&config.data_dir);
+            // NEXO: fin
             let (voice_input, voice_model) = voice::start(&handle);
             app.manage(voice_input);
             app.manage(voice_model);
@@ -1010,6 +1019,9 @@ Nexo Dot arranca igualmente; lo volverá a intentar en el próximo arranque."), 
         .expect("failed to build Nexo Dot")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                // NEXO: recordar el sitio al salir con el panel abierto — ver docs/cambios-sobre-gentle-dot.md
+                let _ = hide_panel(app.clone());
+                // NEXO: fin
                 #[cfg(unix)]
                 app.state::<Shell>().daemon.stop();
                 #[cfg(windows)]
