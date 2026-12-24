@@ -2,6 +2,7 @@
  * Simple orders ("abre Hydra", "pausa la música", "sube el volumen") are done at once and without a
  * model. An extension in Dot's own engine home answers them before the model sees them; anything it
  * is not sure about goes to the model as always. Plain text for the same reason as free-model.ts.
+ * Music orders go to Wave's own player first, then to whatever else Windows is playing.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -11,6 +12,7 @@ const FILE = "nexo-dot-ordenes.ts";
 
 const source = (root: string) => String.raw`// Written by Nexo Dot at every start.
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -18,6 +20,9 @@ import { promisify } from "node:util";
 const ROOT = ${JSON.stringify(root)};
 // Never Nexo Home (the house), nor Dot itself.
 const NUNCA = new Set(["homehub", "dot"]);
+// By full path: the engine's PATH does not always have PowerShell.
+const POWERSHELL = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+const WAVE = join(ROOT, "apps", "wave", "datos");
 
 const PAUSA = [
 	"Add-Type -AssemblyName System.Runtime.WindowsRuntime",
@@ -32,9 +37,10 @@ const medios = (orden) => [...PAUSA, "if (-not $session -or -not (Wait-Op ($sess
 // The volume keys, five steps of 2 %.
 const volumen = (tecla) => "$w = New-Object -ComObject WScript.Shell; 1..5 | ForEach-Object { $w.SendKeys([string][char]" + tecla + ") }";
 
-const ORDENES = [
-	[/^(pausa|pausar|para|deten) (la )?musica$/, medios("TryPauseAsync"), "Música en pausa."],
-	[/^(reanuda|continua|sigue con) (la )?musica$/, medios("TryPlayAsync"), "Música en marcha."],
+const PAUSAR = /^(pausa|pausar|para|deten) (la )?musica$/;
+const SEGUIR = /^(reanuda|continua|sigue con) (la )?musica$/;
+const QUE_SUENA = /^que (musica |cancion )?(suena|esta sonando)( ahora)?$/;
+const VOLUMEN = [
 	[/^(sube|subir) (el )?volumen$/, volumen(175), "Volumen subido."],
 	[/^(baja|bajar) (el )?volumen$/, volumen(174), "Volumen bajado."],
 ];
@@ -44,7 +50,7 @@ const limpiar = (texto) =>
 		.toLowerCase()
 		.normalize("NFD")
 		.replace(/\p{M}/gu, "")
-		.replace(/[¡!.]/g, "")
+		.replace(/[¡!¿?.]/g, "")
 		.replace(/\s+/g, " ")
 		.trim()
 		.replace(/^por favor,? /, "")
@@ -52,17 +58,84 @@ const limpiar = (texto) =>
 
 const real = {
 	powershell: (script) =>
-		promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+		promisify(execFile)(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", script], {
 			timeout: 10000,
 			windowsHide: true,
 		}),
+	// One order to Wave's player, as its own window talks to it; undefined when Wave is not open.
+	wave: async (cmd) => {
+		let port, token;
+		try {
+			port = JSON.parse(readFileSync(join(WAVE, "run", "player.json"), "utf8")).port;
+			token = readFileSync(join(WAVE, "token"), "utf8").trim();
+		} catch {
+			return;
+		}
+		return new Promise((resolve) => {
+			const socket = new WebSocket("ws://127.0.0.1:" + port + "/ws");
+			const fin = (estado) => {
+				clearTimeout(limite);
+				socket.close();
+				resolve(estado);
+			};
+			const limite = setTimeout(fin, 2000);
+			let saludado = false;
+			socket.onopen = () => socket.send(JSON.stringify({ type: "hello", token, protocol: 1 }));
+			socket.onerror = () => fin();
+			socket.onmessage = (mensaje) => {
+				const respuesta = JSON.parse(mensaje.data);
+				if (!respuesta.ok) return fin();
+				if (saludado) return fin(respuesta.state);
+				saludado = true;
+				socket.send(JSON.stringify({ cmd }));
+			};
+		});
+	},
 	apps: () => import(pathToFileURL(join(ROOT, "proyectos", "nexo-core", "paquetes", "apps", "src", "index.ts")).href),
 };
+
+const sinMusica = "Wave no está abierta y no suena nada más.";
+
+/** Whether Windows' current player, other than Wave, took the order. */
+const enWindows = (orden, deps) =>
+	deps.powershell(medios(orden)).then(
+		() => true,
+		() => false,
+	);
+
+async function pausar(deps) {
+	const wave = await deps.wave("state");
+	if (wave?.playing) {
+		if (await deps.wave("pause")) return "Música en pausa.";
+		return;
+	}
+	if (await enWindows("TryPauseAsync", deps)) return "Música en pausa.";
+	return wave ? "La música ya está en pausa." : sinMusica;
+}
+
+async function seguir(deps) {
+	const wave = await deps.wave("state");
+	if (wave?.playing) return "La música ya está sonando.";
+	if (wave) return (await deps.wave("play")) ? "Música en marcha." : undefined;
+	return (await enWindows("TryPlayAsync", deps)) ? "Música en marcha." : sinMusica;
+}
+
+async function queSuena(deps) {
+	const wave = await deps.wave("state");
+	if (!wave) return "Wave no está abierta.";
+	const titulo = wave.track?.title;
+	const { genre, mood } = wave.now?.style ?? {};
+	const que = titulo ? titulo + " (YouTube)" : [genre, mood].filter(Boolean).join(", ");
+	return (wave.playing ? "Suena en Wave: " : "Wave está en pausa: ") + que + ".";
+}
 
 /** Does the order and answers what to tell the user; undefined when it is not one. */
 async function cumplir(texto, deps) {
 	const pedido = limpiar(texto);
-	const orden = ORDENES.find(([patron]) => patron.test(pedido));
+	if (PAUSAR.test(pedido)) return pausar(deps);
+	if (SEGUIR.test(pedido)) return seguir(deps);
+	if (QUE_SUENA.test(pedido)) return queSuena(deps);
+	const orden = VOLUMEN.find(([patron]) => patron.test(pedido));
 	if (orden) {
 		await deps.powershell(orden[1]);
 		return orden[2];
@@ -75,11 +148,13 @@ async function cumplir(texto, deps) {
 		(a) => !NUNCA.has(a.id) && a.lanzar && a.estado !== "futura" && limpiar(a.nombre).replace(/^nexo /, "") === nombre,
 	);
 	if (!app) return;
-	apps.abrirApp(registro, app.id, { raiz: ROOT });
+	apps.abrirApp(registro, app.id, { raiz: ROOT, abiertas: [] });
 	return "Abriendo " + app.nombre + ".";
 }
 
 export default (pi, deps = real) => {
+	// Loaded ahead, so the first "abre …" does not wait for it.
+	deps.apps().catch(() => {});
 	pi.on("input", async (event, ctx) => {
 		const seguir = { action: "continue" };
 		// Only what the user just asked in the chat, with nothing attached and nothing running.
