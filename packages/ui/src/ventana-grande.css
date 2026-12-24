@@ -119,3 +119,15 @@
 .sidebar .sidebar-delete:hover {
 	color: var(--red);
 }
+
+/* Small panel (D7): the «Conversations» bar slides over the chat, so the first message keeps room
+   under it. */
+.chat:not(.chat-fullscreen) .chat-top:has(> .conversation-bar) ~ .chat-body {
+	padding-top: 52px;
+}
+
+/* U-D5: the hint in the message box was hard to read. */
+.composer textarea::placeholder {
+	color: var(--text);
+	opacity: 0.75;
+}
