@@ -1,0 +1,7 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "nexo-dialog",
+	"description": "Lets the panel show the native yes/no dialog behind window.confirm (deleting a conversation).",
+	"windows": ["panel"],
+	"permissions": ["dialog:allow-message"]
+}

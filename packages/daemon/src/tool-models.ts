@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeFreeModelExtension } from "./free-model.ts";
 
 /** OpenRouter's public model list: no key needed. */
 export const CATALOG_URL = "https://openrouter.ai/api/v1/models";
@@ -138,6 +139,7 @@ export class ToolModels {
 	 * alone, and so is everything while the engine has no catalog to compare with.
 	 */
 	register(agentHome: string): void {
+		writeFreeModelExtension(this.dir, agentHome);
 		const file = join(agentHome, "models.json");
 		const marker = `${file}${OURS}`;
 		if (existsSync(file) && !existsSync(marker)) return;
