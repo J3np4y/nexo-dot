@@ -1,4 +1,5 @@
 import "../menu-esc.ts";
+import "../panel-ia/montar.tsx";
 import type { ClientMessage } from "@nexo-dot/protocol";
 import { useEffect, useState } from "react";
 import type { DotState } from "../store.ts";

@@ -1,0 +1,56 @@
+import type { ConnectionInfo } from "../client.ts";
+import { tokenFromLocation } from "../client.ts";
+import { connectionInfo, inDesktop } from "../desktop.ts";
+import { uploadBase } from "../uploads.ts";
+
+export interface Cuenta {
+	id: string;
+	nombre: string;
+	renueva?: string;
+	cuota?:
+		| { estado: "medido"; usadas: number; limite: number; restantes: number; consultado: string }
+		| { estado: "sin-cuenta" | "no-disponible" };
+	hoy: { bien: number; mal: number };
+}
+
+export interface Modelo {
+	clave: string;
+	nombre: string;
+	/** ISO time it comes back, or "" when another app set it aside. */
+	apartado?: string;
+	fijado: boolean;
+	vetado: boolean;
+}
+
+export interface Datos {
+	cuotas: Cuenta[];
+	modelos: Modelo[];
+	ultimo?: string;
+}
+
+export type Accion = "fijar" | "vetar" | "quitar";
+
+async function connection(): Promise<ConnectionInfo> {
+	if (inDesktop()) return connectionInfo();
+	const token = tokenFromLocation(window.location, window.sessionStorage, () => {});
+	if (!token) throw new Error("no token");
+	const daemon = import.meta.env.VITE_DAEMON_ORIGIN as string | undefined;
+	const base = daemon ? new URL(daemon) : window.location;
+	return { url: `${base.protocol === "https:" ? "wss:" : "ws:"}//${base.host}/ws`, token };
+}
+
+async function call<T>(body?: object): Promise<T> {
+	const info = await connection();
+	const res = await fetch(`${uploadBase(info.url)}/apps/v1/panel-ia`, {
+		headers: { Authorization: `Bearer ${info.token}` },
+		...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+	});
+	if (!res.ok) throw new Error(`panel ${res.status}`);
+	return (await res.json()) as T;
+}
+
+export const cargar = () => call<Datos>();
+
+/** Pins or vetoes a free model; answers the new list. */
+export const cambiar = (modelo: string, accion: Accion) =>
+	call<Pick<Datos, "modelos" | "ultimo">>({ modelo, accion });

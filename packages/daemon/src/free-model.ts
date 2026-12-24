@@ -41,10 +41,14 @@ export default (pi) => {
 		const health = read(join(DATA, "model-health.json"));
 		const failed = (m) =>
 			Date.now() - Date.parse(health.failed?.[m.provider + "/" + m.id] ?? 0) < ${SET_ASIDE_MS};
+		const prefs = read(join(DATA, "panel-ia.json"));
+		const vetoed = new Set(prefs.vetados ?? []);
 		const usable = ctx.modelRegistry
 			.getAvailable()
-			.filter((m) => m.provider === "openrouter" && free.has(m.id) && tools.has(m.id) && !failed(m));
-		const next = usable.find((m) => "openrouter/" + m.id === health.lastGood) ?? usable[0];
+			.filter((m) => m.provider === "openrouter" && free.has(m.id) && tools.has(m.id) && !failed(m))
+			.filter((m) => !vetoed.has("openrouter/" + m.id));
+		const find = (key) => usable.find((m) => "openrouter/" + m.id === key);
+		const next = find(prefs.fijado) ?? find(health.lastGood) ?? usable[0];
 		// Not saved as the default: the user's own choice stays as it was.
 		if (next) await pi.setModel(next);
 	});

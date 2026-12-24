@@ -1,0 +1,143 @@
+.ia-panel {
+	position: fixed;
+	inset: 0;
+	z-index: 40;
+	display: flex;
+	flex-direction: column;
+	background: var(--nexo-bg);
+	color: var(--text);
+	border: 1px solid var(--line);
+	border-radius: var(--nexo-radius-xl);
+	overflow: hidden;
+	font-size: 0.85rem;
+}
+
+.ia-panel nav {
+	display: flex;
+	gap: 6px;
+	padding: 10px;
+	border-bottom: 1px solid var(--line);
+}
+
+.ia-panel button {
+	width: auto;
+	height: auto;
+	padding: 5px 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--nexo-radius-pill);
+	background: transparent;
+	color: var(--text);
+}
+
+.ia-panel button:hover {
+	border-color: var(--nexo-hover);
+}
+
+.ia-panel button[aria-pressed="true"] {
+	background: var(--nexo-accent);
+	border-color: var(--nexo-accent);
+	color: var(--nexo-accent-ink);
+}
+
+.ia-panel .ia-close {
+	margin-left: auto;
+}
+
+.ia-body {
+	width: 100%;
+	max-width: var(--nexo-reading-width);
+	margin: 0 auto;
+	padding: 12px;
+	overflow-y: auto;
+}
+
+.ia-panel h2 {
+	margin: 14px 0 8px;
+	font-size: 0.75rem;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: var(--muted);
+}
+
+.ia-panel h3,
+.ia-panel p {
+	margin: 0;
+}
+
+.ia-panel h3 {
+	font-size: 0.95rem;
+}
+
+.ia-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-bottom: 8px;
+	padding: 12px;
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: var(--nexo-radius-md);
+}
+
+.ia-card header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+}
+
+.ia-card strong {
+	font-size: 1.5rem;
+}
+
+.ia-card meter {
+	width: 100%;
+}
+
+.ia-tag {
+	padding: 1px 8px;
+	border: 1px solid currentColor;
+	border-radius: var(--nexo-radius-pill);
+	font-size: 0.7rem;
+	white-space: nowrap;
+}
+
+.ia-tag-medido {
+	color: var(--nexo-success);
+}
+
+.ia-tag-estimado,
+.ia-warn {
+	color: var(--nexo-warning);
+}
+
+.ia-tag-no,
+.ia-tag-sin,
+.ia-muted {
+	color: var(--muted);
+}
+
+.ia-panel ul {
+	margin: 8px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ia-panel li {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 0;
+	border-top: 1px solid var(--line);
+}
+
+.ia-panel li > div {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.ia-vetado b {
+	text-decoration: line-through;
+	opacity: 0.6;
+}
