@@ -50,7 +50,7 @@ describe("connectors catalog", () => {
 		expect(entry?.server).toMatchObject({ command: "node" });
 		const args = entry && "args" in entry.server ? (entry.server.args ?? []) : [];
 		expect(args.at(-1)?.replaceAll("\\", "/")).toMatch(
-			/proyectos\/nexo-core\/paquetes\/mcp-apps\/src\/servidor\.ts$/,
+			/codigo\/nexo-core\/paquetes\/mcp-apps\/src\/servidor\.ts$/,
 		);
 		expect(entry?.readOnlyTools).not.toContain("open_app");
 	});

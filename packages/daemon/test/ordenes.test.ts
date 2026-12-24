@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -124,5 +124,30 @@ describe("direct orders", () => {
 		expect((await send("abre Hydra", { images: [{}] })).action).toBe("continue");
 		expect((await send("abre Hydra", { streamingBehavior: "steer" })).action).toBe("continue");
 		expect((await send("sube el volumen", {}, true)).action).toBe("continue");
+	});
+
+	it("loads the app launcher from the shared Nexo folder", async () => {
+		const root = tempDir();
+		const agentHome = join(root, "agent");
+		const launcher = join(root, "codigo", "nexo-core", "paquetes", "apps", "src");
+		mkdirSync(agentHome);
+		mkdirSync(launcher, { recursive: true });
+		writeFileSync(
+			join(launcher, "index.ts"),
+			`export const leerRegistro = () => (${JSON.stringify(registro)});\nexport const abrirApp = () => {};\n`,
+		);
+		writeOrdenesExtension(root, agentHome, root);
+		const file = join(agentHome, "extensions", "nexo-dot-ordenes.ts");
+		const extension = (await import(/* @vite-ignore */ pathToFileURL(file).href)).default;
+		let handler: (event: object, ctx: object) => Promise<{ action: string }> = async () => ({ action: "" });
+		extension({
+			on: (_name: string, fn: typeof handler) => {
+				handler = fn;
+			},
+		});
+		const told: string[] = [];
+		const ctx = { hasUI: true, ui: { notify: (message: string) => told.push(message) } };
+		expect((await handler({ text: "abre Hydra", source: "rpc" }, ctx)).action).toBe("handled");
+		expect(told).toEqual(["Abriendo Nexo Hydra."]);
 	});
 });

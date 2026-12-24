@@ -91,7 +91,7 @@ const real = {
 			};
 		});
 	},
-	apps: () => import(pathToFileURL(join(ROOT, "proyectos", "nexo-core", "paquetes", "apps", "src", "index.ts")).href),
+	apps: () => import(pathToFileURL(join(ROOT, "codigo", "nexo-core", "paquetes", "apps", "src", "index.ts")).href),
 };
 
 const sinMusica = "Wave no está abierta y no suena nada más.";
