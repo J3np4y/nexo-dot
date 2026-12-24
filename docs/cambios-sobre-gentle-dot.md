@@ -25,9 +25,14 @@ verlos, `git diff upstream/main -- <archivo>`.
 | `apps/desktop/src-tauri/src/shell.rs` | `set_panel_fullscreen`, al restaurar | evita que el panel crezca | ponerlo tras el `set_frame` que restaura; si el original ya lo arregla, quitarlo |
 | `apps/desktop/src-tauri/src/shell.rs` | `setup`, tras `app.manage(Shell ...)` | recupera el sitio guardado | ponerlo después de crear `Shell` y antes de abrir el panel |
 | `apps/desktop/src-tauri/src/shell.rs` | `RunEvent::Exit` | guarda el sitio al salir | ponerlo al principio de la salida |
+| `packages/daemon/src/bridge.ts` | imports | importa `orden-en-chat.ts` | conservar la línea |
+| `packages/daemon/src/bridge.ts` | `startPrompt`, tras la respuesta del motor | enseña en el chat la orden hecha sin IA | ponerlo donde se lea `handled`; si el original ya enseña esos mensajes, quitarlo |
 
 La lógica está en `apps/desktop/src-tauri/src/ventana.rs` (propio). El sitio se guarda en
 `ventana-panel.json`, en la carpeta de datos. El tamaño del panel es fijo (420×640).
+
+La lógica de las órdenes en el chat está en `orden-en-chat.ts` (propio): `ordenes.ts` escribe
+la orden y la respuesta en la conversación, y ese archivo las lee para las ventanas abiertas.
 
 ## Cómo actualizar
 

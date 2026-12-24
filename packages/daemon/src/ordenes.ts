@@ -129,6 +129,27 @@ async function queSuena(deps) {
 	return (wave.playing ? "Suena en Wave: " : "Wave está en pausa: ") + que + ".";
 }
 
+/**
+ * Writes the order and its answer into the conversation, so the chat shows them and keeps them. The
+ * answer carries the model in use: the engine takes a reopened conversation's model from its last one.
+ */
+function anotar(ctx, pedido, hecho) {
+	const model = ctx.model;
+	const nada = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+	ctx.sessionManager.appendMessage({ role: "user", content: [{ type: "text", text: pedido }], timestamp: Date.now() });
+	ctx.sessionManager.appendMessage({
+		role: "assistant",
+		content: [{ type: "text", text: hecho }],
+		api: model?.api ?? "openai-completions",
+		provider: model?.provider ?? "nexo-dot",
+		model: model?.id ?? "nexo-dot-ordenes",
+		usage: { ...nada, totalTokens: 0, cost: { ...nada, total: 0 } },
+		stopReason: "stop",
+		timestamp: Date.now(),
+		nexoOrden: true,
+	});
+}
+
 /** Does the order and answers what to tell the user; undefined when it is not one. */
 async function cumplir(texto, deps) {
 	const pedido = limpiar(texto);
@@ -164,6 +185,11 @@ export default (pi, deps = real) => {
 			if (!hecho) return seguir;
 			// Dot's screen only shows warnings and errors, so a warning is how the user sees it.
 			ctx.ui.notify(hecho, "warning");
+			try {
+				anotar(ctx, event.text, hecho);
+			} catch {
+				// Already done: it only stays out of the chat, never goes to the model to be done again.
+			}
 			return { action: "handled" };
 		} catch {
 			// It could not be done here: the model takes it, as before.
