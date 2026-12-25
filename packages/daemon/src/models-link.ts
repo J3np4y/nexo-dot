@@ -16,7 +16,7 @@ const QUOTA_TIMEOUT_MS = 15_000;
 const FRESH_MS = 60_000;
 /** Models' own limits for one `estado` order and for a key. */
 const MAX_KEYS = 500;
-const KEY = /^[\w-]+\/(\*|[\w.:@/-]+)$/;
+const KEY = /^[\w-]+\/(\*|[\w.:@/~-]+)$/;
 
 /** Subscription accounts are Dot's alone: nothing about them is shared. */
 const shared = (key: string) =>
