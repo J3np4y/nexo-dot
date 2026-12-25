@@ -12,6 +12,7 @@ import { readPreferences, setPreference } from "../src/preferencias.ts";
 
 const A = "openrouter/a:free";
 const B = "openrouter/b:free";
+const NOW = Date.parse("2026-12-25T18:00:00.000Z");
 let dir: string;
 let server: Server | undefined;
 
@@ -54,7 +55,7 @@ async function start(
 		fetch: ask as never,
 		subscriptions,
 		...(openWindow ? { openWindow } : {}),
-		now: () => Date.parse("2026-12-25T18:00:00.000Z"),
+		now: () => NOW,
 	});
 	const apps = createAppsService({ place: { dataDir: dir }, approve: async () => false, panel });
 	server = createServer((req, res) => void apps(req, res));
@@ -77,7 +78,8 @@ describe("GET /apps/v1/panel-ia", () => {
 	});
 
 	it("measures OpenRouter, counts Dot's requests and never sends the key", async () => {
-		const health = new ModelHealth(join(dir, "model-health.json"));
+		// Noted on the same day the panel reads.
+		const health = new ModelHealth(join(dir, "model-health.json"), () => NOW);
 		health.answered(A);
 		health.failed(B);
 		health.accountFailed(B);
