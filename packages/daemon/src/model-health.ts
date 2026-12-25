@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { ModelsLink } from "./models-link.ts";
-import { count, readPreferences, setPreference } from "./preferencias.ts";
+import { count, noteHandPick, readPreferences, setPreference } from "./preferencias.ts";
 
 /** How long a model that did not answer is set aside. */
 export const SET_ASIDE_MS = 6 * 60 * 60 * 1000;
@@ -116,6 +116,7 @@ export class ModelHealth {
 
 	/** The user picked it by hand: its failure and its veto no longer count. */
 	forget(key: string): void {
+		noteHandPick(dirname(this.file));
 		if (this.vetoed(key)) setPreference(dirname(this.file), key, "quitar");
 		if (!this.failedAt(key)) return;
 		delete this.saved.failed[key];
@@ -145,7 +146,8 @@ export class ModelHealth {
 	/**
 	 * The order to try models in after `current` failed: the one that answered last, then the
 	 * others in list order from after `current`, and the ones set aside at the end. The model the
-	 * user pinned goes before all unless set aside, and the vetoed ones are left out.
+	 * user pinned goes before all unless set aside, and the vetoed ones are left out. After Codex
+	 * fails, Copilot comes first and then the free ones.
 	 */
 	order<T extends { provider: string; id: string }>(models: T[], current?: string): T[] {
 		const key = (m: T) => `${m.provider}/${m.id}`;
@@ -162,7 +164,12 @@ export class ModelHealth {
 		const good = rotated.filter((m) => key(m) === first);
 		const fresh = rotated.filter((m) => key(m) !== first && !this.failedAt(key(m)));
 		const aside = rotated.filter((m) => key(m) !== first && this.failedAt(key(m)));
-		return [...good, ...fresh, ...aside];
+		const usable = [...good, ...fresh];
+		if (current?.startsWith("openai-codex/") || current?.startsWith("github-copilot/")) {
+			const turn = (m: T) => (m.provider === "github-copilot" ? 0 : m.provider === "openai-codex" ? 2 : 1);
+			usable.sort((a, b) => turn(a) - turn(b));
+		}
+		return [...usable, ...aside];
 	}
 
 	private save(): void {

@@ -19,7 +19,9 @@ describe("the weekly pace", () => {
 	});
 
 	it("says nothing without a weekly window", () => {
-		expect(ritmoSemanal([{ minutos: 300, usado: 90, renueva: new Date(NOW).toISOString() }], NOW)).toBeUndefined();
+		expect(
+			ritmoSemanal([{ minutos: 300, usado: 90, renueva: new Date(NOW).toISOString() }], NOW),
+		).toBeUndefined();
 	});
 });
 
