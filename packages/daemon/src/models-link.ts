@@ -21,7 +21,7 @@ const KEY = /^[\w-]+\/(\*|[\w.:@/-]+)$/;
 const shared = (key: string) =>
 	key.length <= 200 && KEY.test(key) && !SUBSCRIPTION_PROVIDERS.has(key.slice(0, key.indexOf("/")));
 
-function findModels(from: string): string | undefined {
+export function findModels(from: string): string | undefined {
 	for (let dir = resolve(from); ; dir = dirname(dir)) {
 		const models = join(dir, "apps", "models");
 		if (existsSync(join(models, "models.mjs"))) return models;
@@ -112,6 +112,12 @@ export class ModelsLink {
 	async quota(): Promise<Record<string, unknown> | undefined> {
 		const reply = await run(this.dir, { v: 1, app: "dot", orden: "cuota" }, QUOTA_TIMEOUT_MS);
 		return reply?.cuota as Record<string, unknown> | undefined;
+	}
+
+	/** What Models counted of each model. */
+	async statistics(): Promise<unknown> {
+		const reply = await run(this.dir, { v: 1, app: "dot", orden: "estadisticas" });
+		return reply?.modelos;
 	}
 
 	/** Resolves once every order so far has ended. */

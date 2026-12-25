@@ -25,6 +25,8 @@ interface Case {
 	/** What the daemon saved of the subscription quota. */
 	quota?: object;
 	prefs?: object;
+	/** Instead of starting the session, send this many messages. */
+	messages?: number;
 }
 
 /** Writes the extension the way the daemon does, loads it and starts one session. */
@@ -51,28 +53,30 @@ async function start(options: Case = {}) {
 	new ToolModels(dir).register(agentHome);
 	const file = join(agentHome, "extensions", "nexo-dot-free-model.ts");
 	const extension = (await import(/* @vite-ignore */ pathToFileURL(file).href)).default;
-	let handler: (event: object, ctx: object) => Promise<void> = async () => {};
+	type Handler = (event: object, ctx: object) => Promise<void>;
+	const handlers: Record<string, Handler> = {};
 	const chosen: string[] = [];
 	said.length = 0;
+	const ctx = {
+		hasUI: options.hasUI ?? true,
+		ui: { notify: (message: string) => said.push(message) },
+		model: options.current ?? paid,
+		sessionManager: { getEntries: () => options.entries ?? [] },
+		modelRegistry: { getAvailable: () => [paid, noTools, first, good, ...(options.extra ?? [])] },
+	};
 	extension({
-		on: (_name: string, fn: typeof handler) => {
-			handler = fn;
+		on: (name: string, fn: Handler) => {
+			handlers[name] = fn;
 		},
-		setModel: async (model: { id: string }) => {
+		setModel: async (model: { provider: string; id: string }) => {
 			chosen.push(model.id);
+			ctx.model = model;
 			return true;
 		},
 	});
-	await handler(
-		{ type: "session_start", reason: options.reason ?? "new" },
-		{
-			hasUI: options.hasUI ?? true,
-			ui: { notify: (message: string) => said.push(message) },
-			model: options.current ?? paid,
-			sessionManager: { getEntries: () => options.entries ?? [] },
-			modelRegistry: { getAvailable: () => [paid, noTools, first, good, ...(options.extra ?? [])] },
-		},
-	);
+	if (options.messages) {
+		for (let i = 0; i < options.messages; i++) await handlers.before_agent_start?.({}, ctx);
+	} else await handlers.session_start?.({ type: "session_start", reason: options.reason ?? "new" }, ctx);
 	return chosen;
 }
 
@@ -87,8 +91,12 @@ describe("the model a new conversation starts with", () => {
 		expect(await start({ health: { failed: { [`openrouter/${first.id}`]: now } } })).toEqual([good.id]);
 	});
 
-	it("keeps the model the user picked, even a paid one", async () => {
-		expect(await start({ saved: paid })).toEqual([]);
+	it("keeps the model picked by hand, even a paid one", async () => {
+		expect(await start({ saved: paid, prefs: { aMano: true } })).toEqual([]);
+	});
+
+	it("chooses a free one over a saved default nobody picked by hand", async () => {
+		expect(await start({ saved: paid })).toEqual([first.id]);
 	});
 
 	it("leaves alone free models, other accounts, helpers and conversations already begun", async () => {
@@ -120,45 +128,66 @@ const quota = (used: number, extra: object = {}) => ({
 		...extra,
 	},
 });
-const subscribed = { extra: [sol, luna, copilot] };
+const gemini = { provider: "google", id: "flash", cost: { input: 1, output: 3 } };
+const groq = { provider: "groq", id: "llama", cost: { input: 0, output: 0 } };
+const subscribed = { extra: [sol, luna, gemini, copilot] };
+const now = () => new Date().toISOString();
+const freeDown = { failed: { [`openrouter/${first.id}`]: now(), [`openrouter/${good.id}`]: now() } };
+const backup = (name: string) => `Los gratuitos no están disponibles: responde ${name}, de respaldo.`;
 
-describe("Codex in a new conversation", () => {
-	it("is used, its cheapest model, while the week's pace holds", async () => {
-		expect(await start({ ...subscribed, quota: quota(40) })).toEqual([luna.id]);
+describe("Automatic", () => {
+	it("takes a free model first, however much Codex is left", async () => {
+		expect(await start({ ...subscribed, quota: quota(1) })).toEqual([first.id]);
+		expect(await start({ ...subscribed, current: good, quota: quota(1) })).toEqual([]);
+		expect(await start({ ...subscribed, current: luna, messages: 1 })).toEqual([first.id]);
 		expect(said).toEqual([]);
-		expect(await start({ ...subscribed, current: good, quota: quota(40) })).toEqual([luna.id]);
 	});
 
-	it("gives way to the free models when ahead of the pace, saying so in one sentence", async () => {
-		expect(await start({ ...subscribed, current: luna, quota: quota(60) })).toEqual([first.id]);
-		expect(said).toEqual([
-			"Codex va por delante de su ritmo semanal: uso modelos gratuitos hasta que se recupere.",
-		]);
+	it("leaves it to Codex, then Gemini, then Copilot when the free ones fail", async () => {
+		const down = { ...subscribed, health: freeDown };
+		expect(await start(down)).toEqual([luna.id]);
+		expect(await start({ ...down, quota: quota(100) })).toEqual([gemini.id]);
+		const codexDown = { failed: { ...freeDown.failed, "openai-codex/gpt-sol": now() } };
+		expect(await start({ ...subscribed, health: codexDown })).toEqual([gemini.id]);
+		const both = { failed: { ...codexDown.failed, "google/flash": now() } };
+		expect(await start({ ...subscribed, health: both })).toEqual([copilot.id]);
 	});
 
-	it("leaves it to Copilot when Codex ran out or just failed, and to the free ones without it", async () => {
-		const out = quota(40, { agotada: true });
-		expect(await start({ ...subscribed, quota: out })).toEqual([copilot.id]);
-		const failed = { failed: { "openai-codex/gpt-luna": new Date().toISOString() } };
-		expect(await start({ ...subscribed, quota: quota(40), health: failed })).toEqual([copilot.id]);
-		expect(await start({ extra: [luna], quota: out })).toEqual([first.id]);
+	it("says once that a backup steps in", async () => {
+		expect(await start({ ...subscribed, health: freeDown, messages: 3 })).toEqual([luna.id]);
+		expect(said).toEqual([backup("Codex")]);
+		await start({ ...subscribed, health: freeDown, quota: quota(100), messages: 1 });
+		expect(said).toEqual([backup("Gemini")]);
+	});
+
+	it("never takes Groq, nor a vetoed model", async () => {
+		expect(await start({ extra: [groq], health: freeDown })).toEqual([]);
+		const vetoed = { vetados: [`openrouter/${first.id}`] };
+		expect(await start({ ...subscribed, prefs: vetoed })).toEqual([good.id]);
 	});
 
 	it("never goes over a model picked by hand", async () => {
-		const hand = { ...subscribed, saved: good, prefs: { aMano: true } };
-		expect(await start({ ...hand, quota: quota(40) })).toEqual([good.id]);
-		expect(await start({ ...hand, current: good, quota: quota(40) })).toEqual([]);
-		// A saved default from before picks by hand were noted does not count.
-		expect(await start({ ...subscribed, saved: good, quota: quota(40) })).toEqual([luna.id]);
+		const hand = { ...subscribed, saved: sol, prefs: { aMano: true } };
+		expect(await start(hand)).toEqual([sol.id]);
+		expect(await start({ ...hand, current: sol, messages: 2 })).toEqual([]);
+		expect(said).toEqual([]);
 		// Vetoed since: not picked by itself any more.
-		const vetoed = { aMano: true, vetados: [`openrouter/${good.id}`] };
-		expect(await start({ ...hand, prefs: vetoed, quota: quota(40) })).toEqual([luna.id]);
+		const vetoed = { aMano: true, vetados: ["openai-codex/gpt-sol"] };
+		expect(await start({ ...hand, prefs: vetoed })).toEqual([first.id]);
 	});
 
-	it("changes nothing without figures, or with old ones", async () => {
-		expect(await start(subscribed)).toEqual([first.id]);
-		expect(await start({ ...subscribed, quota: { ...quota(40), at: Date.now() - DAY } })).toEqual([first.id]);
-		expect(await start({ ...subscribed, current: luna })).toEqual([]);
-		expect(said).toEqual([]);
+	it("stays on the account model once a private reading is in the conversation", async () => {
+		const read = {
+			type: "message",
+			message: {
+				role: "assistant",
+				content: [{ type: "toolCall", name: "mcp__nexo_apps__inspect_app", arguments: { id: "hydra" } }],
+			},
+		};
+		expect(await start({ ...subscribed, current: luna, entries: [read], messages: 1 })).toEqual([]);
+	});
+
+	it("does nothing in helpers", async () => {
+		expect(await start({ ...subscribed, hasUI: false, messages: 1 })).toEqual([]);
 	});
 });

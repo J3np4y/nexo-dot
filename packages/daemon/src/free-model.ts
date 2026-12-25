@@ -1,14 +1,13 @@
 /**
- * The model a new conversation starts with: Codex while its weekly quota is not ahead of the pace,
- * then Copilot or a free model; a model picked by hand wins. And, without Codex, never a
- * pay-per-use model nobody chose: when the saved default
- * cannot be used, the engine picks its own, which on OpenRouter is a paid one. The engine only
- * lets an extension change that, so Dot writes one into its own engine home. It is plain text
- * because the packaged daemon is a single bundle: the engine has no source file to load.
+ * In «Automático» (the default), the model each message goes to: a free one, and Codex, Gemini or
+ * Copilot only as backup when the free ones cannot answer. A model picked by hand wins. The engine
+ * only lets an extension change the model, so Dot writes one into its own engine home. It is plain
+ * text because the packaged daemon is a single bundle: the engine has no source file to load.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { keepSubscriptionQuota, QUOTA_FILE } from "./cuotas-suscripciones.ts";
+import { writeNotesExtension } from "./engine-notes.ts";
 import { SET_ASIDE_MS } from "./model-health.ts";
 
 const FILE = "nexo-dot-free-model.ts";
@@ -31,89 +30,112 @@ const read = (file) => {
 	}
 };
 
-/** How far the week has gone against how much of its Codex quota is spent. */
-const ahead = (codex) => {
-	const week = codex.ventanas.find((w) => w.minutos === 10080);
-	if (!week) return false;
-	const gone = Math.min(1, Math.max(0, 1 - (Date.parse(week.renueva) - Date.now()) / (10080 * 60000)));
-	return week.usado > gone * 100;
-};
-
 const spent = (codex) =>
 	codex.agotada === true ||
 	codex.ventanas.some((w) => w.usado >= 100 && Date.parse(w.renueva) > Date.now());
 
+const BACKUPS = [
+	["openai-codex", "Codex"],
+	["google", "Gemini"],
+	["github-copilot", "Copilot"],
+];
+/** Other accounts with a free allowance: a conversation already on one stays there. */
+const ALSO_FREE = new Set(["nvidia", "huggingface"]);
+const key = (m) => m.provider + "/" + m.id;
+
 export default (pi) => {
-	pi.on("session_start", async (event, ctx) => {
-		// Only the chat itself (helpers have no window), and only a conversation not begun yet.
-		if (!ctx.hasUI || (event.reason !== "new" && event.reason !== "startup")) return;
-		if (ctx.sessionManager.getEntries().some((entry) => entry.type === "message")) return;
+	let told;
+
+	/** The model that should answer now; nothing to leave things as they are. */
+	const choose = (ctx) => {
 		const model = ctx.model;
 		const saved = read(join(HOME, "settings.json"));
 		const prefs = read(join(DATA, "panel-ia.json")) ?? {};
 		const vetoed = new Set(prefs.vetados ?? []);
-		const key = (m) => m.provider + "/" + m.id;
 		const health = read(join(DATA, "model-health.json"));
 		const failed = (m) => Date.now() - Date.parse(health.failed?.[key(m)] ?? 0) < ${SET_ASIDE_MS};
+		const ok = (m) => !failed(m) && !vetoed.has(key(m));
 		const available = ctx.modelRegistry.getAvailable();
-		// Not saved as the default: the user's own choice stays as it was.
-		const use = async (next) => {
-			if (next && (!model || key(next) !== key(model))) await pi.setModel(next);
-		};
 
-		// A model picked by hand wins: the picker saves it as the default.
-		if (prefs.aMano) {
-			const mine = available.find((m) => m.provider === saved.defaultProvider && m.id === saved.defaultModel);
-			if (mine && !vetoed.has(key(mine))) return use(mine);
+		const list = read(join(DATA, "openrouter-tool-models.json"));
+		const ids = new Set((list.free ?? []).map((m) => m.id));
+		const tools = new Set(list.models ?? []);
+		const usable = available.filter(
+			(m) => m.provider === "openrouter" && ids.has(m.id) && tools.has(m.id) && ok(m),
+		);
+		const find = (wanted) => usable.find((m) => key(m) === wanted);
+		const pinned = find(prefs.fijado);
+		// A free model already in use stays, unless another one is pinned.
+		if (model && ok(model) && (!pinned || pinned === model)) {
+			if (ALSO_FREE.has(model.provider)) return model;
+			if (model.provider === "openrouter" && ids.has(model.id)) return model;
 		}
-
-		/** The free model to move to; with "choosing", whatever the engine started on. */
-		const free = (choosing) => {
-			if (!choosing) {
-				if (model?.provider !== "openrouter") return;
-				if (saved.defaultProvider === model.provider && saved.defaultModel === model.id) return;
-			}
-			const list = read(join(DATA, "openrouter-tool-models.json"));
-			const ids = new Set((list.free ?? []).map((m) => m.id));
-			if (ids.size === 0) return;
-			// A free model stays, unless vetoed or another one is pinned.
-			if (model?.provider === "openrouter" && ids.has(model.id) && !vetoed.has(key(model))) {
-				if (!prefs.fijado || prefs.fijado === key(model)) return model;
-			}
-			const tools = new Set(list.models ?? []);
-			const usable = available.filter(
-				(m) => m.provider === "openrouter" && ids.has(m.id) && tools.has(m.id) && !failed(m) && !vetoed.has(key(m)),
-			);
-			const find = (wanted) => usable.find((m) => key(m) === wanted);
-			return find(prefs.fijado) ?? find(health.lastGood) ?? usable[0];
-		};
+		const free = pinned ?? find(health.lastGood) ?? usable[0];
+		if (free) return free;
 
 		const quota = read(join(DATA, "${QUOTA_FILE}"));
 		const codex = Date.now() - quota.at < ${QUOTA_OLD_MS} ? quota.codex : undefined;
-		const connected = available.some((m) => m.provider === "openai-codex");
-		// Without Codex, or without knowing its quota, only a pay-per-use start is left.
-		if (!connected || codex?.estado !== "medida") return use(free(false));
-
 		const price = (m) => (m.cost?.input ?? 0) + (m.cost?.output ?? 0);
-		const cheapest = (provider) =>
-			available
-				.filter((m) => m.provider === provider && !failed(m) && !vetoed.has(key(m)))
-				.sort((a, b) => price(a) - price(b))[0];
-		if (ahead(codex)) {
-			const next = free(true);
-			await use(next);
-			if (next)
-				ctx.ui.notify(
-					"Codex va por delante de su ritmo semanal: uso modelos gratuitos hasta que se recupere.",
-					// The app shows warnings only.
-					"warning",
-				);
-			return;
+		for (const [provider] of BACKUPS) {
+			const own = available.filter((m) => m.provider === provider);
+			// One Codex or Gemini model that just failed means the account, not only that model.
+			if (provider !== "github-copilot" && own.some(failed)) continue;
+			if (provider === "openai-codex" && codex?.estado === "medida" && spent(codex)) continue;
+			const next = own.filter(ok).sort((a, b) => price(a) - price(b))[0];
+			if (next) return next;
 		}
-		// One Codex model that just failed means the account, not only that model.
-		const codexFailed = available.some((m) => m.provider === "openai-codex" && failed(m));
-		const own = spent(codex) || codexFailed ? undefined : cheapest("openai-codex");
-		return use(own ?? cheapest("github-copilot") ?? free(true));
+	};
+
+	/** The pick by hand, when there is one that can still be used. */
+	const byHand = (ctx) => {
+		const prefs = read(join(DATA, "panel-ia.json")) ?? {};
+		if (!prefs.aMano) return;
+		const saved = read(join(HOME, "settings.json"));
+		const mine = ctx.modelRegistry
+			.getAvailable()
+			.find((m) => m.provider === saved.defaultProvider && m.id === saved.defaultModel);
+		return mine && !(prefs.vetados ?? []).includes(key(mine)) ? mine : undefined;
+	};
+
+	// Not saved as the default: the user's own choice stays as it was.
+	const use = async (ctx, next) => {
+		if (next && (!ctx.model || key(next) !== key(ctx.model))) await pi.setModel(next);
+	};
+
+	pi.on("session_start", async (event, ctx) => {
+		// Only the chat itself (helpers have no window), and only a conversation not begun yet.
+		if (!ctx.hasUI || (event.reason !== "new" && event.reason !== "startup")) return;
+		if (ctx.sessionManager.getEntries().some((entry) => entry.type === "message")) return;
+		await use(ctx, byHand(ctx) ?? choose(ctx));
+	});
+
+	/**
+	 * An app's private reading only reaches the user's own account (private-reads.ts). It stays in
+	 * the conversation, so the conversation stays with that account.
+	 */
+	const holdsPrivate = (ctx) =>
+		BACKUPS.some(([provider]) => provider === ctx.model?.provider) &&
+		ctx.sessionManager
+			.getEntries()
+			.some((entry) =>
+				(Array.isArray(entry.message?.content) ? entry.message.content : []).some(
+					(part) => part.type === "toolCall" && JSON.stringify(part).includes("inspect_app"),
+				),
+			);
+
+	pi.on("before_agent_start", async (_event, ctx) => {
+		if (!ctx.hasUI || byHand(ctx) || holdsPrivate(ctx)) return;
+		const next = choose(ctx);
+		await use(ctx, next);
+		const name = BACKUPS.find(([provider]) => provider === next?.provider)?.[1];
+		// Said when it steps in, not at every message.
+		if (name && told !== name)
+			ctx.ui.notify(
+				"Los gratuitos no están disponibles: responde " + name + ", de respaldo.",
+				// The app shows warnings only.
+				"warning",
+			);
+		told = name;
 	});
 };
 `;
@@ -124,5 +146,6 @@ export function writeFreeModelExtension(dataDir: string, agentHome: string): voi
 	const dir = join(agentHome, "extensions");
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, FILE), source(resolve(dataDir), resolve(agentHome)));
+	writeNotesExtension(dataDir, agentHome);
 	keepSubscriptionQuota(resolve(dataDir));
 }

@@ -38,6 +38,7 @@ const codex = {
 async function start(
 	ask = vi.fn(async () => new Response(JSON.stringify(quota))),
 	subscriptions: () => Promise<Record<string, unknown> | undefined> = async () => undefined,
+	statistics: () => Promise<unknown> = async () => undefined,
 ) {
 	const panel = createPanel({
 		dataDir: dir,
@@ -51,14 +52,18 @@ async function start(
 		openrouterKey: async () => "clave-falsa",
 		fetch: ask as never,
 		subscriptions,
+		statistics,
 		now: () => Date.parse("2026-12-25T18:00:00.000Z"),
 	});
 	const apps = createAppsService({ place: { dataDir: dir }, approve: async () => false, panel });
 	server = createServer((req, res) => void apps(req, res));
 	await new Promise<void>((done) => server?.listen(0, "127.0.0.1", done));
 	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/apps/v1/panel-ia`;
-	return (body?: object, headers: Record<string, string> = { Authorization: "Bearer ui-token" }) =>
-		fetch(url, { headers, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
+	return (
+		body?: object,
+		headers: Record<string, string> = { Authorization: "Bearer ui-token" },
+		query = "",
+	) => fetch(url + query, { headers, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
 }
 
 describe("GET /apps/v1/panel-ia", () => {
@@ -113,6 +118,15 @@ describe("GET /apps/v1/panel-ia", () => {
 		expect(data.suscripciones.map((s) => s.estado)).toEqual(["desconocida", "desconocida"]);
 	});
 
+	it("shows what Models counted of each model, and nothing when it cannot say", async () => {
+		const figures = [{ modelo: A, respuestas: 2, fallos: 1, ms: 900 }];
+		const call = await start(undefined, undefined, async () => figures);
+		expect(((await (await call()).json()) as PanelData).estadisticas).toEqual(figures);
+		server?.close();
+		const without = await start();
+		expect(((await (await without()).json()) as PanelData).estadisticas).toBeUndefined();
+	});
+
 	it("survives a change cut halfway", async () => {
 		const call = await start();
 		const { port } = (server as Server).address() as AddressInfo;
@@ -138,6 +152,53 @@ describe("GET /apps/v1/panel-ia", () => {
 		await call({ modelo: A, accion: "fijar" });
 		await call({ modelo: A, accion: "vetar" });
 		expect(readPreferences(dir)).toEqual({ vetados: [A] });
+	});
+
+	it("notes who chooses, as picked in the model list", async () => {
+		const call = await start();
+		await call({ accion: "a-mano" });
+		expect(readPreferences(dir)).toEqual({ aMano: true, vetados: [] });
+		await call({ accion: "automatico" });
+		expect(readPreferences(dir)).toEqual({ vetados: [] });
+	});
+});
+
+describe("the figures by the model list", () => {
+	const chat = async (call: Awaited<ReturnType<typeof start>>) =>
+		(await call(undefined, undefined, "?vista=chat")).json();
+	const state = (provider: string, model: string, tokens: number | null = 65_000) =>
+		writeFileSync(
+			join(dir, "chat-estado.json"),
+			JSON.stringify({ provider, model, tokens, window: 272_000 }),
+		);
+	const codexCall = () => start(undefined, async () => ({ codex }));
+
+	it("gives Codex its week, the model and how full the conversation is", async () => {
+		state("openai-codex", "luna");
+		expect(await chat(await codexCall())).toEqual({
+			automatico: true,
+			modelo: "openai-codex/luna",
+			contexto: { usado: 65_000, total: 272_000 },
+			cuota: { de: "Codex, semana", usado: 57, adelantado: false, renueva: codex.ventanas[0]?.renueva },
+		});
+	});
+
+	it("gives a free OpenRouter model today's requests, and others no quota", async () => {
+		state("openrouter", "a:free", null);
+		const call = await codexCall();
+		expect(await chat(call)).toEqual({
+			automatico: true,
+			modelo: A,
+			cuota: { de: "OpenRouter gratis, hoy", usado: 38 },
+		});
+		state("nvidia", "x");
+		expect(((await chat(call)) as { cuota?: unknown }).cuota).toBeUndefined();
+	});
+
+	it("says who chooses even before any conversation", async () => {
+		await (await codexCall())({ accion: "a-mano" });
+		server?.close();
+		expect(await chat(await codexCall())).toEqual({ automatico: false });
 	});
 });
 

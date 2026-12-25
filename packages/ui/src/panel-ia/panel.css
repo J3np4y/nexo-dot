@@ -141,3 +141,81 @@
 	text-decoration: line-through;
 	opacity: 0.6;
 }
+
+/* By the model list. */
+.ia-chat {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: 8px;
+	vertical-align: middle;
+}
+
+.ia-ring {
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: conic-gradient(var(--nexo-accent) var(--used), var(--line) 0);
+	mask: radial-gradient(circle, transparent 4px, #000 5px);
+}
+
+.ia-ring.ia-ahead {
+	background: conic-gradient(var(--nexo-danger) var(--used), var(--line) 0);
+}
+
+.ia-ring.ia-unknown {
+	mask: none;
+	background: transparent;
+	border: 1px dashed var(--muted);
+}
+
+.ia-context {
+	display: inline-block;
+	width: 44px;
+	height: 4px;
+	overflow: hidden;
+	border-radius: var(--nexo-radius-pill);
+	background: var(--line);
+}
+
+.ia-context > i {
+	display: block;
+	height: 100%;
+	background: var(--muted);
+}
+
+.ia-context.ia-unknown {
+	opacity: 0.5;
+}
+
+.model-chip-name[data-ia-auto] {
+	font-size: 0;
+}
+
+.model-chip-name[data-ia-auto]::after {
+	content: attr(data-ia-auto);
+	font-size: 12px;
+}
+
+.model-popover .ia-auto {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	width: 100%;
+	height: auto;
+	padding: 6px 8px;
+	border: 1px solid var(--line);
+	border-radius: var(--nexo-radius-md);
+	background: transparent;
+	color: var(--text);
+	text-align: left;
+}
+
+.model-popover .ia-auto span {
+	color: var(--muted);
+	font-size: 0.75rem;
+}
+
+.model-popover .ia-auto[aria-pressed="true"] {
+	border-color: var(--nexo-accent);
+}

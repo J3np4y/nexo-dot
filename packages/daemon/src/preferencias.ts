@@ -13,7 +13,7 @@ export interface Preferences {
 	fijado?: string;
 	/** "provider/id" Dot never picks by itself. */
 	vetados: string[];
-	/** A model was picked by hand: from then on the saved default wins over Dot's own choice. */
+	/** A model was picked by hand: it wins until «Automático» is picked. Without it, Dot chooses. */
 	aMano?: boolean;
 }
 
@@ -63,6 +63,12 @@ export function setPreference(dataDir: string, key: string, action: Action): Pre
 	};
 	write(join(dataDir, PREFERENCES_FILE), next);
 	return next;
+}
+
+/** «Automático» picked in the model list: Dot chooses again. */
+export function setAutomatic(dataDir: string): void {
+	const { aMano: _, ...rest } = readPreferences(dataDir);
+	write(join(dataDir, PREFERENCES_FILE), rest);
 }
 
 export function noteHandPick(dataDir: string): void {

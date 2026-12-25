@@ -6,6 +6,7 @@ import {
 	cambiar,
 	cargar,
 	type Datos,
+	type Estadistica,
 	type Modelo,
 	type Suscripcion,
 } from "./datos.ts";
@@ -141,8 +142,8 @@ function Modelos({ datos, mandar }: { datos: Datos; mandar: (m: string, a: Accio
 	return (
 		<>
 			<p className="ia-muted">
-				Gratuitos que Dot usa cuando elige solo. <b>Fijar</b> lo pone primero; <b>Vetar</b> impide que lo
-				elija. Si eliges a mano un vetado, se le quita el veto.
+				Gratuitos que Dot usa en «Automático». <b>Fijar</b> lo pone primero; <b>Vetar</b> impide que lo elija.
+				Si eliges a mano un vetado, se le quita el veto.
 			</p>
 			{lista.length === 0 ? <p>Todavía no hay lista de modelos gratuitos.</p> : null}
 			<ul>
@@ -174,6 +175,31 @@ function Modelos({ datos, mandar }: { datos: Datos; mandar: (m: string, a: Accio
 					</li>
 				))}
 			</ul>
+		</>
+	);
+}
+
+const mil = (n: number) => (n < 1000 ? String(n) : `${Math.round(n / 1000)} mil`);
+
+/** What Models counted: numbers only. */
+function ComoHaIdo({ modelos }: { modelos: Estadistica[] | undefined }) {
+	return (
+		<>
+			<h2>Cómo ha ido (30 días)</h2>
+			{!modelos ? <p className="ia-muted">Nexo Models no lo dice todavía.</p> : null}
+			{modelos?.length === 0 ? <p className="ia-muted">Todavía no hay respuestas anotadas.</p> : null}
+			{modelos?.map((m) => (
+				<article className="ia-card" key={m.modelo}>
+					<h3>{m.modelo}</h3>
+					<p>
+						{m.respuestas} bien, {m.fallos} mal · {(m.ms / 1000).toFixed(1).replace(".", ",")} s de media
+					</p>
+					<p className="ia-muted">
+						Tokens: {mil(m.entrada)} de entrada, {mil(m.salida)} de salida · herramientas: {m.herramientas} (
+						{m.herramientasFalladas} mal) · de respaldo: {m.respaldo} · a mano: {m.aMano}
+					</p>
+				</article>
+			))}
 		</>
 	);
 }
@@ -225,7 +251,10 @@ export function Panel({ close }: { close: () => void }) {
 				) : tab === "cuotas" ? (
 					<Cuotas datos={datos} />
 				) : (
-					<Modelos datos={datos} mandar={mandar} />
+					<>
+						<Modelos datos={datos} mandar={mandar} />
+						<ComoHaIdo modelos={datos.estadisticas} />
+					</>
 				)}
 			</div>
 		</section>
