@@ -141,3 +141,112 @@
 	text-decoration: line-through;
 	opacity: 0.6;
 }
+
+/* By the model list: the ring beside the model name, the context bar at the far end of the row. */
+.model-picker:has(.ia-chat) {
+	display: flex;
+	align-self: stretch;
+	align-items: center;
+	/* The empty part of the row is not the picker: a click there closes its list. */
+	pointer-events: none;
+}
+
+.model-picker:has(.ia-chat) > * {
+	pointer-events: auto;
+}
+
+.model-picker:has(.ia-chat) .model-chip {
+	min-width: 0;
+}
+
+.model-picker > .ia-chat {
+	display: flex;
+	flex: 1 0 auto;
+	align-items: center;
+	margin-left: 8px;
+	pointer-events: none;
+}
+
+.model-picker > .ia-chat > * {
+	pointer-events: auto;
+}
+
+.ia-ring {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: conic-gradient(var(--nexo-accent) var(--used), var(--line) 0);
+	mask: radial-gradient(circle, transparent 4px, #000 5px);
+}
+
+.ia-ring.ia-ahead {
+	background: conic-gradient(var(--nexo-danger) var(--used), var(--line) 0);
+}
+
+.ia-ring.ia-unknown {
+	mask: none;
+	background: transparent;
+	border: 1px dashed var(--muted);
+}
+
+/* A thin track inside a taller invisible border, so it is easy to point at. */
+.ia-context {
+	box-sizing: content-box;
+	flex: none;
+	width: 24px;
+	height: 3px;
+	margin-left: auto;
+	overflow: hidden;
+	border: solid transparent;
+	border-width: 9px 0 9px 10px;
+	background: var(--line) padding-box;
+}
+
+.ia-context > i {
+	display: block;
+	height: 100%;
+	background: var(--muted);
+}
+
+.ia-context.ia-unknown {
+	opacity: 0.5;
+}
+
+.model-chip-name[data-ia-auto] {
+	font-size: 0;
+	line-height: 0;
+}
+
+/* A block of its own, or a long name would be cut without its ellipsis. */
+.model-chip-name[data-ia-auto]::after {
+	content: attr(data-ia-auto);
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 12px;
+	line-height: 18px;
+}
+
+.model-popover .ia-auto {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	width: 100%;
+	height: auto;
+	padding: 6px 8px;
+	border: 1px solid var(--line);
+	border-radius: var(--nexo-radius-md);
+	background: transparent;
+	color: var(--text);
+	text-align: left;
+}
+
+.model-popover .ia-auto span {
+	color: var(--muted);
+	font-size: 0.75rem;
+}
+
+.model-popover .ia-auto[aria-pressed="true"] {
+	border-color: var(--nexo-accent);
+}

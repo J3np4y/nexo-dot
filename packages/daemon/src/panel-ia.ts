@@ -7,9 +7,18 @@ import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
+import { CHAT_STATE_FILE } from "./engine-notes.ts";
 import { SET_ASIDE_MS } from "./model-health.ts";
 import { ModelsLink } from "./models-link.ts";
-import { dayOf, readCounts, readPreferences, setPreference } from "./preferencias.ts";
+import {
+	dayOf,
+	noteHandPick,
+	readCounts,
+	readPreferences,
+	setAutomatic,
+	setPreference,
+} from "./preferencias.ts";
+import { leerSuscripcion, type Ritmo, ritmoSemanal, type Suscripcion } from "./ritmo.ts";
 import { ToolModels } from "./tool-models.ts";
 
 export const PANEL_PATH = "panel-ia";
@@ -18,7 +27,7 @@ const QUOTA_FRESH_MS = 60_000;
 const ASK_MS = 8000;
 const MAX_BODY = 4096;
 const DAY = 24 * 60 * 60 * 1000;
-/** Accounts paid by subscription: shown apart, not connected yet. */
+/** Accounts paid by subscription: shown apart, never among the ones with a key. */
 const SUBSCRIPTIONS = new Set(["anthropic", "openai-codex", "github-copilot"]);
 
 export interface PanelOptions {
@@ -31,14 +40,32 @@ export interface PanelOptions {
 	/** The key Dot already uses for OpenRouter; it never leaves the daemon. */
 	openrouterKey(): Promise<string | undefined>;
 	fetch?: typeof globalThis.fetch;
+	/** What Nexo Models reports of the subscription accounts; by default it is asked. */
+	subscriptions?: () => Promise<Record<string, unknown> | undefined>;
 	now?: () => number;
+}
+
+/** What goes next to the model list. */
+export interface ChatData {
+	automatico: boolean;
+	modelo?: string;
+	/** Absent while the engine does not know it. */
+	contexto?: { usado: number; total: number };
+	/** The spent share, 0 to 100, of the quota behind the model; absent when it cannot be measured. */
+	cuota?: { de: string; usado: number; adelantado?: boolean; renueva?: string };
 }
 
 export type Quota =
 	| { estado: "medido"; usadas: number; limite: number; restantes: number; consultado: string }
 	| { estado: "sin-cuenta" | "no-disponible" };
 
+export type CuentaSuscrita = { id: "codex" | "copilot"; nombre: string } & Suscripcion & {
+		/** Dot's own sum, from the measured weekly window. */
+		ritmo?: Ritmo;
+	};
+
 export interface PanelData {
+	suscripciones: CuentaSuscrita[];
 	cuotas: {
 		id: string;
 		nombre: string;
@@ -122,6 +149,73 @@ export function createPanel(options: PanelOptions) {
 		return value;
 	}
 
+	let subscribed: { at: number; value: Record<string, unknown> | undefined } | undefined;
+
+	/** What Models says of every account's quota. */
+	async function reported(): Promise<Record<string, unknown> | undefined> {
+		if (!subscribed || now() - subscribed.at >= QUOTA_FRESH_MS) {
+			const ask = options.subscriptions ?? (async () => link?.quota());
+			subscribed = { at: now(), value: await ask().catch(() => undefined) };
+		}
+		return subscribed.value;
+	}
+
+	async function subscriptions(): Promise<CuentaSuscrita[]> {
+		const value = await reported();
+		return (
+			[
+				["codex", "Codex (ChatGPT)"],
+				["copilot", "Copilot"],
+			] as const
+		).map(([id, nombre]) => {
+			const read = leerSuscripcion(value?.[id]);
+			const ritmo = read.estado === "medida" ? ritmoSemanal(read.ventanas, now()) : undefined;
+			return { id, nombre, ...read, ...(ritmo ? { ritmo } : {}) };
+		});
+	}
+
+	async function quotaBehind(provider: string, model: string): Promise<ChatData["cuota"]> {
+		if (provider === "openai-codex") {
+			const codex = (await subscriptions()).find((s) => s.id === "codex");
+			if (codex?.estado !== "medida") return;
+			const week = codex.ventanas.find((w) => w.minutos === 10080);
+			if (!week) return;
+			const pace = ((await reported())?.codex as { ritmo?: Ritmo } | undefined)?.ritmo;
+			return {
+				de: "Codex, semana",
+				usado: week.usado,
+				adelantado: pace?.adelantado ?? codex.ritmo?.adelantado ?? false,
+				renueva: week.renueva,
+			};
+		}
+		if (provider !== "openrouter" || !freeKeys().includes(`${provider}/${model}`)) return;
+		const today = (await reported())?.openrouter as { usadas?: unknown; limite?: unknown } | undefined;
+		const { usadas, limite } = today ?? {};
+		if (typeof usadas !== "number" || typeof limite !== "number" || limite <= 0) return;
+		return { de: "OpenRouter gratis, hoy", usado: Math.round((usadas * 100) / limite) };
+	}
+
+	async function chat(): Promise<ChatData> {
+		const automatico = !readPreferences(options.dataDir).aMano;
+		let state: Record<string, unknown> = {};
+		try {
+			state = JSON.parse(readFileSync(join(options.dataDir, CHAT_STATE_FILE), "utf8")) ?? {};
+		} catch {
+			// No conversation yet.
+		}
+		const { provider, model, tokens, window } = state;
+		if (typeof provider !== "string" || typeof model !== "string") return { automatico };
+		const cuota = await quotaBehind(provider, model);
+		return {
+			automatico,
+			modelo: `${provider}/${model}`,
+			...(typeof tokens === "number" && typeof window === "number" && window > 0
+				? { contexto: { usado: tokens, total: window } }
+				: {}),
+			...(cuota ? { cuota } : {}),
+		};
+	}
+
 	async function quotas(): Promise<PanelData["cuotas"]> {
 		const counts = [
 			join(options.dataDir, "model-health.json.conteo.json"),
@@ -151,11 +245,11 @@ export function createPanel(options: PanelOptions) {
 
 	async function models(): Promise<Pick<PanelData, "modelos" | "ultimo">> {
 		const saved = health(join(options.dataDir, "model-health.json"));
-		const preferences = readPreferences(options.dataDir);
 		const names = toolModels.names();
 		const keys = freeKeys();
 		for (const key of keys) link?.asideAt(key);
 		await link?.idle();
+		const preferences = readPreferences(options.dataDir);
 		const recent = (key: string) => {
 			const at = saved.failed[key];
 			return at && now() - Date.parse(at) < SET_ASIDE_MS ? at : undefined;
@@ -230,14 +324,25 @@ export function createPanel(options: PanelOptions) {
 				return refuse(400, "bad_request");
 			}
 			const { modelo, accion } = body;
+			// Picked in the model list: who chooses from now on.
+			if (accion === "automatico" || accion === "a-mano") {
+				if (accion === "automatico") setAutomatic(options.dataDir);
+				else noteHandPick(options.dataDir);
+				return reply(res, 200, { automatico: accion === "automatico" });
+			}
 			// Only the free models in the list can be pinned or vetoed.
 			if (typeof modelo !== "string" || !freeKeys().includes(modelo)) return refuse(400, "not_free");
 			if (accion !== "fijar" && accion !== "vetar" && accion !== "quitar") return refuse(400, "bad_request");
 			setPreference(options.dataDir, modelo, accion);
+			link?.prefer(options.dataDir, modelo, accion);
 			return reply(res, 200, await models());
 		}
 		if (req.method !== "GET") return refuse(405, "method_not_allowed");
-		reply(res, 200, { cuotas: await quotas(), ...(await models()) } satisfies PanelData);
+		if (new URL(req.url ?? "", "http://dot").searchParams.get("vista") === "chat")
+			return reply(res, 200, await chat());
+		link?.sharePreferences(options.dataDir);
+		const [suscripciones, cuotas] = await Promise.all([subscriptions(), quotas()]);
+		reply(res, 200, { suscripciones, cuotas, ...(await models()) } satisfies PanelData);
 	}
 
 	// Nothing awaits the handler: a request cut halfway or a file that cannot be written must not

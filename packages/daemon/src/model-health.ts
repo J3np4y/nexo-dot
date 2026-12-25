@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { ModelsLink } from "./models-link.ts";
-import { count, readPreferences, setPreference } from "./preferencias.ts";
+import { count, noteHandPick, readPreferences, setPreference } from "./preferencias.ts";
 
 /** How long a model that did not answer is set aside. */
 export const SET_ASIDE_MS = 6 * 60 * 60 * 1000;
@@ -13,6 +13,18 @@ interface Saved {
 
 /** The entry that stands for all the models of a "provider/id" key's provider. */
 const accountKey = (key: string) => `${key.slice(0, key.indexOf("/"))}/*`;
+
+/** Who answers first: the free ones, then the subscription and paid-for backups, in this order. */
+const TURNS: Record<string, number> = {
+	"openai-codex": 1,
+	google: 2,
+	"github-copilot": 3,
+	anthropic: 4,
+	xai: 4,
+	"kimi-coding": 4,
+};
+/** Its free allowance is smaller than one request of Dot's. */
+const NEVER = "groq";
 
 /**
  * Whether the error says the account itself has no credit. Only Hugging Face: without credit
@@ -116,7 +128,11 @@ export class ModelHealth {
 
 	/** The user picked it by hand: its failure and its veto no longer count. */
 	forget(key: string): void {
-		if (this.vetoed(key)) setPreference(dirname(this.file), key, "quitar");
+		noteHandPick(dirname(this.file));
+		if (this.vetoed(key)) {
+			setPreference(dirname(this.file), key, "quitar");
+			this.link?.prefer(dirname(this.file), key, "quitar");
+		}
 		if (!this.failedAt(key)) return;
 		delete this.saved.failed[key];
 		delete this.saved.failed[accountKey(key)];
@@ -145,14 +161,15 @@ export class ModelHealth {
 	/**
 	 * The order to try models in after `current` failed: the one that answered last, then the
 	 * others in list order from after `current`, and the ones set aside at the end. The model the
-	 * user pinned goes before all unless set aside, and the vetoed ones are left out.
+	 * user pinned goes before all unless set aside, and the vetoed ones are left out. The free
+	 * ones always go before the backups: Codex, then Gemini, then Copilot.
 	 */
 	order<T extends { provider: string; id: string }>(models: T[], current?: string): T[] {
 		const key = (m: T) => `${m.provider}/${m.id}`;
 		const start = current ? models.findIndex((m) => key(m) === current) + 1 : 0;
 		const { fijado, vetados } = readPreferences(dirname(this.file));
 		const rotated = [...models.slice(start), ...models.slice(0, start)].filter(
-			(m) => !vetados.includes(key(m)),
+			(m) => !vetados.includes(key(m)) && m.provider !== NEVER,
 		);
 		// The last one to answer goes first, unless another app has set it aside since.
 		const { lastGood } = this.saved;
@@ -162,7 +179,10 @@ export class ModelHealth {
 		const good = rotated.filter((m) => key(m) === first);
 		const fresh = rotated.filter((m) => key(m) !== first && !this.failedAt(key(m)));
 		const aside = rotated.filter((m) => key(m) !== first && this.failedAt(key(m)));
-		return [...good, ...fresh, ...aside];
+		const usable = [...good, ...fresh];
+		const turn = (m: T) => TURNS[m.provider] ?? 0;
+		usable.sort((a, b) => turn(a) - turn(b));
+		return [...usable, ...aside];
 	}
 
 	private save(): void {

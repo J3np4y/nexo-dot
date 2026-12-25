@@ -13,6 +13,8 @@ export interface Preferences {
 	fijado?: string;
 	/** "provider/id" Dot never picks by itself. */
 	vetados: string[];
+	/** A model was picked by hand: it wins until «Automático» is picked. Without it, Dot chooses. */
+	aMano?: boolean;
 }
 
 export type Counts = Record<string, Record<string, { bien: number; mal: number }>>;
@@ -40,6 +42,7 @@ export function readPreferences(dataDir: string): Preferences {
 	return {
 		vetados: Array.isArray(raw.vetados) ? raw.vetados.filter((v): v is string => typeof v === "string") : [],
 		...(typeof raw.fijado === "string" ? { fijado: raw.fijado } : {}),
+		...(raw.aMano === true ? { aMano: true } : {}),
 	};
 }
 
@@ -56,9 +59,35 @@ export function setPreference(dataDir: string, key: string, action: Action): Pre
 	const next: Preferences = {
 		vetados: action === "vetar" ? [...vetados, key] : vetados,
 		...(fijado ? { fijado } : {}),
+		...(before.aMano ? { aMano: true } : {}),
 	};
 	write(join(dataDir, PREFERENCES_FILE), next);
 	return next;
+}
+
+/** The pins and vetoes Models keeps for every app; who chooses the model stays Dot's. */
+export function takeShared(dataDir: string, reply: Record<string, unknown>): void {
+	if (!Array.isArray(reply.vetados)) return;
+	const { aMano } = readPreferences(dataDir);
+	write(join(dataDir, PREFERENCES_FILE), {
+		vetados: reply.vetados.filter((v): v is string => typeof v === "string"),
+		...(typeof reply.fijado === "string" ? { fijado: reply.fijado } : {}),
+		...(aMano ? { aMano: true } : {}),
+	});
+}
+
+/** «Automático» picked in the model list: Dot chooses again. */
+export function setAutomatic(dataDir: string): void {
+	const { aMano: _, ...rest } = readPreferences(dataDir);
+	write(join(dataDir, PREFERENCES_FILE), rest);
+}
+
+export function noteHandPick(dataDir: string): void {
+	try {
+		write(join(dataDir, PREFERENCES_FILE), { ...readPreferences(dataDir), aMano: true });
+	} catch {
+		// Not being able to save only lets Dot choose again in the next conversation.
+	}
 }
 
 /** The day on this computer, "YYYY-MM-DD". */

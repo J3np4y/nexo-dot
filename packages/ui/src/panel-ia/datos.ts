@@ -22,7 +22,25 @@ export interface Modelo {
 	vetado: boolean;
 }
 
+export interface Suscripcion {
+	id: string;
+	nombre: string;
+	estado: "medida" | "desconocida";
+	motivo?: string;
+	agotada?: boolean;
+	ventanas?: { minutos: number; usado: number; renueva: string }[];
+	ritmo?: { semana: number; adelantado: boolean };
+}
+
+export interface Chat {
+	automatico: boolean;
+	modelo?: string;
+	contexto?: { usado: number; total: number };
+	cuota?: { de: string; usado: number; adelantado?: boolean; renueva?: string };
+}
+
 export interface Datos {
+	suscripciones?: Suscripcion[];
 	cuotas: Cuenta[];
 	modelos: Modelo[];
 	ultimo?: string;
@@ -39,9 +57,9 @@ async function connection(): Promise<ConnectionInfo> {
 	return { url: `${base.protocol === "https:" ? "wss:" : "ws:"}//${base.host}/ws`, token };
 }
 
-async function call<T>(body?: object): Promise<T> {
+async function call<T>(body?: object, query = ""): Promise<T> {
 	const info = await connection();
-	const res = await fetch(`${uploadBase(info.url)}/apps/v1/panel-ia`, {
+	const res = await fetch(`${uploadBase(info.url)}/apps/v1/panel-ia${query}`, {
 		headers: { Authorization: `Bearer ${info.token}` },
 		...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
 	});
@@ -50,6 +68,11 @@ async function call<T>(body?: object): Promise<T> {
 }
 
 export const cargar = () => call<Datos>();
+
+export const cargarChat = () => call<Chat>(undefined, "?vista=chat");
+
+/** Who chooses the model from now on, as picked in the list. */
+export const elegir = (accion: "automatico" | "a-mano") => call<unknown>({ accion });
 
 /** Pins or vetoes a free model; answers the new list. */
 export const cambiar = (modelo: string, accion: Accion) =>

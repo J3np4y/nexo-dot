@@ -28,7 +28,17 @@ afterEach(() => {
 
 const quota = { data: { free_model_daily_requests: { used: 19, limit: 50, remaining: 31 } } };
 
-async function start(ask = vi.fn(async () => new Response(JSON.stringify(quota)))) {
+const codex = {
+	estado: "medida",
+	plan: "plus",
+	agotada: false,
+	ventanas: [{ minutos: 10080, usado: 57, renueva: "2026-12-27T18:00:00.000Z" }],
+};
+
+async function start(
+	ask = vi.fn(async () => new Response(JSON.stringify(quota))),
+	subscriptions: () => Promise<Record<string, unknown> | undefined> = async () => undefined,
+) {
 	const panel = createPanel({
 		dataDir: dir,
 		agentHome: join(dir, "agent"),
@@ -40,13 +50,18 @@ async function start(ask = vi.fn(async () => new Response(JSON.stringify(quota))
 		],
 		openrouterKey: async () => "clave-falsa",
 		fetch: ask as never,
+		subscriptions,
+		now: () => Date.parse("2026-12-25T18:00:00.000Z"),
 	});
 	const apps = createAppsService({ place: { dataDir: dir }, approve: async () => false, panel });
 	server = createServer((req, res) => void apps(req, res));
 	await new Promise<void>((done) => server?.listen(0, "127.0.0.1", done));
 	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/apps/v1/panel-ia`;
-	return (body?: object, headers: Record<string, string> = { Authorization: "Bearer ui-token" }) =>
-		fetch(url, { headers, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
+	return (
+		body?: object,
+		headers: Record<string, string> = { Authorization: "Bearer ui-token" },
+		query = "",
+	) => fetch(url + query, { headers, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) });
 }
 
 describe("GET /apps/v1/panel-ia", () => {
@@ -82,6 +97,25 @@ describe("GET /apps/v1/panel-ia", () => {
 		expect(data.cuotas[0]?.cuota).toEqual({ estado: "no-disponible" });
 	});
 
+	it("shows what Models measured of each subscription, and unknown for the rest", async () => {
+		const call = await start(undefined, async () => ({
+			codex,
+			copilot: { estado: "desconocida", motivo: "sin-lectura" },
+		}));
+		const data = (await (await call()).json()) as PanelData;
+		expect(data.suscripciones).toEqual([
+			// Two days of the week left: 71 % gone, 57 % used.
+			{ id: "codex", nombre: "Codex (ChatGPT)", ...codex, ritmo: { semana: 71, adelantado: false } },
+			{ id: "copilot", nombre: "Copilot", estado: "desconocida", motivo: "sin-lectura" },
+		]);
+	});
+
+	it("says unknown when Models cannot be asked", async () => {
+		const call = await start();
+		const data = (await (await call()).json()) as PanelData;
+		expect(data.suscripciones.map((s) => s.estado)).toEqual(["desconocida", "desconocida"]);
+	});
+
 	it("survives a change cut halfway", async () => {
 		const call = await start();
 		const { port } = (server as Server).address() as AddressInfo;
@@ -107,6 +141,54 @@ describe("GET /apps/v1/panel-ia", () => {
 		await call({ modelo: A, accion: "fijar" });
 		await call({ modelo: A, accion: "vetar" });
 		expect(readPreferences(dir)).toEqual({ vetados: [A] });
+	});
+
+	it("notes who chooses, as picked in the model list", async () => {
+		const call = await start();
+		await call({ accion: "a-mano" });
+		expect(readPreferences(dir)).toEqual({ aMano: true, vetados: [] });
+		await call({ accion: "automatico" });
+		expect(readPreferences(dir)).toEqual({ vetados: [] });
+	});
+});
+
+describe("the figures by the model list", () => {
+	const chat = async (call: Awaited<ReturnType<typeof start>>) =>
+		(await call(undefined, undefined, "?vista=chat")).json();
+	const state = (provider: string, model: string, tokens: number | null = 65_000) =>
+		writeFileSync(
+			join(dir, "chat-estado.json"),
+			JSON.stringify({ provider, model, tokens, window: 272_000 }),
+		);
+	const openrouter = { estado: "conocida", usadas: 40, limite: 50, restantes: 10 };
+	const codexCall = () => start(undefined, async () => ({ codex, openrouter }));
+
+	it("gives Codex its week, the model and how full the conversation is", async () => {
+		state("openai-codex", "luna");
+		expect(await chat(await codexCall())).toEqual({
+			automatico: true,
+			modelo: "openai-codex/luna",
+			contexto: { usado: 65_000, total: 272_000 },
+			cuota: { de: "Codex, semana", usado: 57, adelantado: false, renueva: codex.ventanas[0]?.renueva },
+		});
+	});
+
+	it("gives a free OpenRouter model today's requests, and others no quota", async () => {
+		state("openrouter", "a:free", null);
+		const call = await codexCall();
+		expect(await chat(call)).toEqual({
+			automatico: true,
+			modelo: A,
+			cuota: { de: "OpenRouter gratis, hoy", usado: 80 },
+		});
+		state("nvidia", "x");
+		expect(((await chat(call)) as { cuota?: unknown }).cuota).toBeUndefined();
+	});
+
+	it("says who chooses even before any conversation", async () => {
+		await (await codexCall())({ accion: "a-mano" });
+		server?.close();
+		expect(await chat(await codexCall())).toEqual({ automatico: false });
 	});
 });
 

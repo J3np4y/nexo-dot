@@ -5,6 +5,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import { Panel } from "./Panel.tsx";
 import "./panel.css";
+import "./chat.ts";
 
 const MARK = "data-panel-ia";
 let root: Root | undefined;

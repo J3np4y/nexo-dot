@@ -1,8 +1,14 @@
 /** «Cuotas y modelos»: what is measured, what is Dot's own estimate and what cannot be known. */
 import { useCallback, useEffect, useState } from "react";
-import { type Accion, type Cuenta, cambiar, cargar, type Datos, type Modelo } from "./datos.ts";
-
-const SIN_CONECTAR = ["Claude", "ChatGPT", "Copilot"];
+import {
+	type Accion,
+	type Cuenta,
+	cambiar,
+	cargar,
+	type Datos,
+	type Modelo,
+	type Suscripcion,
+} from "./datos.ts";
 
 const hora = (iso: string) =>
 	new Date(iso).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
@@ -50,6 +56,55 @@ function Cuota({ cuenta }: { cuenta: Cuenta }) {
 	);
 }
 
+const dia = (iso: string) =>
+	new Date(iso).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+
+const ventana = (minutos: number) =>
+	minutos === 10080 ? "Semana" : minutos === 300 ? "Tramo de 5 horas" : `Tramo de ${minutos} minutos`;
+
+/** Why a subscription's figures are unknown. */
+const MOTIVOS: Record<string, string> = {
+	"sin-lectura": "Nexo Models todavía no sabe leer esta cuota.",
+	"sin-programa": "No se encuentra en este PC el programa con el que preguntarla.",
+	"sin-models": "Nexo Models no la ha dicho.",
+};
+
+function Suscrita({ cuenta }: { cuenta: Suscripcion }) {
+	const { ritmo } = cuenta;
+	return (
+		<article className="ia-card">
+			<header>
+				<h3>{cuenta.nombre}</h3>
+				<Tag tipo={cuenta.estado === "medida" ? "Medido" : "No se puede saber"} />
+			</header>
+			{cuenta.estado !== "medida" ? (
+				<p>{MOTIVOS[cuenta.motivo ?? ""] ?? "Ahora no se pudo consultar."}</p>
+			) : (
+				<>
+					{cuenta.agotada ? <p className="ia-warn">Agotada por ahora.</p> : null}
+					{cuenta.ventanas?.map((v) => (
+						<div key={v.minutos}>
+							<strong>
+								{ventana(v.minutos)}: {v.usado} % usado
+							</strong>
+							<meter min={0} max={100} value={v.usado} aria-label={`${ventana(v.minutos)} usado`} />
+							<p className="ia-muted">
+								Se renueva el {dia(v.renueva)} a las {hora(v.renueva)}.
+							</p>
+						</div>
+					))}
+					{ritmo ? (
+						<p>
+							<Tag tipo="Estimado" /> Ha pasado el {ritmo.semana} % de la semana: vas{" "}
+							{ritmo.adelantado ? "por delante" : "por debajo"} del ritmo.
+						</p>
+					) : null}
+				</>
+			)}
+		</article>
+	);
+}
+
 function Cuotas({ datos }: { datos: Datos }) {
 	return (
 		<>
@@ -59,14 +114,15 @@ function Cuotas({ datos }: { datos: Datos }) {
 				<Cuota key={cuenta.id} cuenta={cuenta} />
 			))}
 			<h2>Suscripciones</h2>
-			{SIN_CONECTAR.map((nombre) => (
-				<article className="ia-card" key={nombre}>
-					<header>
-						<h3>{nombre}</h3>
-						<Tag tipo="Sin conectar" />
-					</header>
-				</article>
+			{datos.suscripciones?.map((cuenta) => (
+				<Suscrita key={cuenta.id} cuenta={cuenta} />
 			))}
+			<article className="ia-card">
+				<header>
+					<h3>Claude</h3>
+					<Tag tipo="Sin conectar" />
+				</header>
+			</article>
 		</>
 	);
 }
@@ -85,8 +141,8 @@ function Modelos({ datos, mandar }: { datos: Datos; mandar: (m: string, a: Accio
 	return (
 		<>
 			<p className="ia-muted">
-				Gratuitos que Dot usa cuando elige solo. <b>Fijar</b> lo pone primero; <b>Vetar</b> impide que lo
-				elija. Si eliges a mano un vetado, se le quita el veto.
+				Gratuitos que Dot usa en «Automático». <b>Fijar</b> lo pone primero; <b>Vetar</b> impide que lo elija.
+				Si eliges a mano un vetado, se le quita el veto.
 			</p>
 			{lista.length === 0 ? <p>Todavía no hay lista de modelos gratuitos.</p> : null}
 			<ul>

@@ -7,8 +7,11 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { SUBSCRIPTION_PROVIDERS } from "./apps-service.ts";
+import { type Action, readPreferences, takeShared } from "./preferencias.ts";
 
 const TIMEOUT_MS = 5000;
+/** `cuota` also asks the subscription programs, which take longer. */
+const QUOTA_TIMEOUT_MS = 15_000;
 /** How old what Models said may be before it is asked again. */
 const FRESH_MS = 60_000;
 /** Models' own limits for one `estado` order and for a key. */
@@ -19,7 +22,7 @@ const KEY = /^[\w-]+\/(\*|[\w.:@/-]+)$/;
 const shared = (key: string) =>
 	key.length <= 200 && KEY.test(key) && !SUBSCRIPTION_PROVIDERS.has(key.slice(0, key.indexOf("/")));
 
-function findModels(from: string): string | undefined {
+export function findModels(from: string): string | undefined {
 	for (let dir = resolve(from); ; dir = dirname(dir)) {
 		const models = join(dir, "apps", "models");
 		if (existsSync(join(models, "models.mjs"))) return models;
@@ -28,14 +31,14 @@ function findModels(from: string): string | undefined {
 }
 
 /** One order to Models; undefined if it could not be run or did not answer well in time. */
-function run(dir: string, order: object): Promise<Record<string, unknown> | undefined> {
+function run(dir: string, order: object, timeout = TIMEOUT_MS): Promise<Record<string, unknown> | undefined> {
 	return new Promise((done) => {
 		const child = spawn(join(dir, "node.exe"), ["models.mjs"], {
 			cwd: dir,
 			windowsHide: true,
 			stdio: ["pipe", "pipe", "ignore"],
 		});
-		const timer = setTimeout(() => child.kill(), TIMEOUT_MS);
+		const timer = setTimeout(() => child.kill(), timeout);
 		timer.unref();
 		child.unref();
 		for (const pipe of [child.stdin, child.stdout]) (pipe as unknown as { unref(): void }).unref();
@@ -104,6 +107,36 @@ export class ModelsLink {
 		this.enqueue(async () => {
 			await run(this.dir, { v: 1, app: "dot", orden: "anotar", clave: key, bien, minutos });
 		});
+	}
+
+	/** The quota Models reports for the subscription accounts; apart from the queue of health orders. */
+	async quota(): Promise<Record<string, unknown> | undefined> {
+		const reply = await run(this.dir, { v: 1, app: "dot", orden: "cuota" }, QUOTA_TIMEOUT_MS);
+		return reply?.cuota as Record<string, unknown> | undefined;
+	}
+
+	/**
+	 * Pins and vetoes are Models', for every app. The ones Dot had go with the question, which Models
+	 * takes only the first time, and its answer replaces Dot's copy. A Models that cannot say changes
+	 * nothing.
+	 */
+	sharePreferences(dataDir: string): Promise<void> {
+		this.enqueue(async () => {
+			const { fijado, vetados } = readPreferences(dataDir);
+			const importar = { ...(fijado ? { fijado } : {}), vetados };
+			const reply = await run(this.dir, { v: 1, app: "dot", orden: "preferencias", importar });
+			if (reply) takeShared(dataDir, reply);
+		});
+		return this.queue;
+	}
+
+	/** Tells Models of one pin, veto or release. */
+	prefer(dataDir: string, clave: string, accion: Action): Promise<void> {
+		this.enqueue(async () => {
+			const reply = await run(this.dir, { v: 1, app: "dot", orden: "preferir", clave, accion });
+			if (reply) takeShared(dataDir, reply);
+		});
+		return this.queue;
 	}
 
 	/** Resolves once every order so far has ended. */
