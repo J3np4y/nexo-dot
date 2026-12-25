@@ -129,7 +129,10 @@ export class ModelHealth {
 	/** The user picked it by hand: its failure and its veto no longer count. */
 	forget(key: string): void {
 		noteHandPick(dirname(this.file));
-		if (this.vetoed(key)) setPreference(dirname(this.file), key, "quitar");
+		if (this.vetoed(key)) {
+			setPreference(dirname(this.file), key, "quitar");
+			this.link?.prefer(dirname(this.file), key, "quitar");
+		}
 		if (!this.failedAt(key)) return;
 		delete this.saved.failed[key];
 		delete this.saved.failed[accountKey(key)];

@@ -22,6 +22,10 @@ Rama `feat/cuotas-codex`. Necesita Nexo Models con la orden `cuota` de suscripci
 - S8. Anillo de cuota junto al nombre del modelo. «El circulo de contexto cambialo por una barra de proceso
   muy pequeña como tiene aqui claude. Y si paso el raton me diga el contexto que llevo + «/» + contexto total
   permitido por sesion.»
+- S9. (Óscar, 25/12) «Cuotas y modelos» pasará a ser una ventana de Nexo Models: el panel de Dot queda como está,
+  sin resumen de estadísticas. El anillo lee de Models; el contexto usado y total los da el motor, que además
+  los envía con las estadísticas. Fijar y vetar se guardan en Models para todas las apps, trayendo una vez lo
+  de `panel-ia.json` sin borrar el archivo.
 
 ## Tasks
 
@@ -30,6 +34,7 @@ Rama `feat/cuotas-codex`. Necesita Nexo Models con la orden `cuota` de suscripci
 - [x] T3. «Automático» y respaldos · S4-S6 · directa
 - [x] T4. Estadísticas desde el motor y resumen en el panel · S7 · directa
 - [x] T5. Anillo, barra y entrada en la lista · S5, S8 · directa
+- [x] T6. Datos comunes con Models · S9 · directa
 
 ## Log
 
@@ -54,3 +59,5 @@ Rama `feat/cuotas-codex`. Necesita Nexo Models con la orden `cuota` de suscripci
   en la app instalada. Si la conversación ya tiene una lectura privada de una app (`inspect_app`), «Automático»
   no la saca de la cuenta propia hacia un gratuito. Gemini no está conectado en Dot: hay que conectarlo en Cuentas (si la clave es de un
   proyecto con facturación, cobraría). Límite: Dot no sabe cuándo un gratuito responde mal, solo cuando falla.
+- L6 (25/12). `panel-ia.json` sigue siendo la copia local que lee el motor; Dot la iguala a Models al arrancar, cada 5
+  minutos y al abrir el panel. Un cambio hecho con Models sin responder se pierde en la siguiente igualación.

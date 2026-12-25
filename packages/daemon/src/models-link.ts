@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { SUBSCRIPTION_PROVIDERS } from "./apps-service.ts";
+import { type Action, readPreferences, takeShared } from "./preferencias.ts";
 
 const TIMEOUT_MS = 5000;
 /** `cuota` also asks the subscription programs, which take longer. */
@@ -114,10 +115,28 @@ export class ModelsLink {
 		return reply?.cuota as Record<string, unknown> | undefined;
 	}
 
-	/** What Models counted of each model. */
-	async statistics(): Promise<unknown> {
-		const reply = await run(this.dir, { v: 1, app: "dot", orden: "estadisticas" });
-		return reply?.modelos;
+	/**
+	 * Pins and vetoes are Models', for every app. The ones Dot had go with the question, which Models
+	 * takes only the first time, and its answer replaces Dot's copy. A Models that cannot say changes
+	 * nothing.
+	 */
+	sharePreferences(dataDir: string): Promise<void> {
+		this.enqueue(async () => {
+			const { fijado, vetados } = readPreferences(dataDir);
+			const importar = { ...(fijado ? { fijado } : {}), vetados };
+			const reply = await run(this.dir, { v: 1, app: "dot", orden: "preferencias", importar });
+			if (reply) takeShared(dataDir, reply);
+		});
+		return this.queue;
+	}
+
+	/** Tells Models of one pin, veto or release. */
+	prefer(dataDir: string, clave: string, accion: Action): Promise<void> {
+		this.enqueue(async () => {
+			const reply = await run(this.dir, { v: 1, app: "dot", orden: "preferir", clave, accion });
+			if (reply) takeShared(dataDir, reply);
+		});
+		return this.queue;
 	}
 
 	/** Resolves once every order so far has ended. */

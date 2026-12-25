@@ -1,11 +1,13 @@
 import { execFile } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ModelHealth } from "../src/model-health.ts";
+import { ModelsLink } from "../src/models-link.ts";
+import { noteHandPick, readPreferences, setPreference } from "../src/preferencias.ts";
 
 // Stands for the installed Models: logs each request and answers with the keys in aside.json.
 const FAKE = `
@@ -17,7 +19,9 @@ const read = (file) => (existsSync(file) ? readFileSync(file, "utf8") : undefine
 if (read("hang")) await new Promise((done) => setTimeout(done, 30_000));
 const order = JSON.parse(text);
 const aside = JSON.parse(read("aside.json") ?? "[]");
-const reply = order.orden === "estado"
+const reply = order.orden === "preferir" || order.orden === "preferencias"
+	? { ok: true, ...JSON.parse(read("prefs.json") ?? '{"vetados":[]}') }
+	: order.orden === "estado"
 	? { ok: true, apartados: order.claves.filter((k) => aside.includes(k) || aside.includes(k.split("/")[0] + "/*")) }
 	: { ok: true };
 process.stdout.write(read("garbage") ?? JSON.stringify({ v: 1, ...reply }));
@@ -55,6 +59,47 @@ const note = (clave: string, bien: boolean) => ({
 	clave,
 	bien,
 	minutos: 360,
+});
+
+describe("pins and vetoes kept by Models", () => {
+	const local = (n: ReturnType<typeof nexo>) => readPreferences(dirname(n.file));
+
+	it("sends what Dot had, once Models answers takes Models' and keeps who chooses", async () => {
+		const n = nexo();
+		mkdirSync(dirname(n.file), { recursive: true });
+		setPreference(dirname(n.file), "openrouter/a:free", "vetar");
+		noteHandPick(dirname(n.file));
+		n.set("prefs.json", { fijado: "openrouter/b:free", vetados: ["openrouter/c:free"] });
+		const link = ModelsLink.find(dirname(n.file), Date.now) as ModelsLink;
+		await link.sharePreferences(dirname(n.file));
+		expect(n.log()).toEqual([
+			{ v: 1, app: "dot", orden: "preferencias", importar: { vetados: ["openrouter/a:free"] } },
+		]);
+		expect(local(n)).toEqual({ aMano: true, fijado: "openrouter/b:free", vetados: ["openrouter/c:free"] });
+	});
+
+	it("tells Models of a pin or veto, and of a veto lifted by picking the model", async () => {
+		const n = nexo();
+		mkdirSync(dirname(n.file), { recursive: true });
+		setPreference(dirname(n.file), "openrouter/a:free", "vetar");
+		n.set("prefs.json", { vetados: [] });
+		const health = new ModelHealth(n.file);
+		health.forget("openrouter/a:free");
+		await health.idle();
+		expect(n.log().filter((o) => o.orden === "preferir")).toEqual([
+			{ v: 1, app: "dot", orden: "preferir", clave: "openrouter/a:free", accion: "quitar" },
+		]);
+	});
+
+	it("changes nothing when Models does not answer well", async () => {
+		const n = nexo();
+		mkdirSync(dirname(n.file), { recursive: true });
+		setPreference(dirname(n.file), "openrouter/a:free", "vetar");
+		writeFileSync(join(n.root, "apps", "models", "garbage"), "no");
+		const link = ModelsLink.find(dirname(n.file), Date.now) as ModelsLink;
+		await link.sharePreferences(dirname(n.file));
+		expect(local(n)).toEqual({ vetados: ["openrouter/a:free"] });
+	});
 });
 
 describe("ModelHealth with Nexo Models", () => {

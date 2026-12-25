@@ -38,7 +38,6 @@ const codex = {
 async function start(
 	ask = vi.fn(async () => new Response(JSON.stringify(quota))),
 	subscriptions: () => Promise<Record<string, unknown> | undefined> = async () => undefined,
-	statistics: () => Promise<unknown> = async () => undefined,
 ) {
 	const panel = createPanel({
 		dataDir: dir,
@@ -52,7 +51,6 @@ async function start(
 		openrouterKey: async () => "clave-falsa",
 		fetch: ask as never,
 		subscriptions,
-		statistics,
 		now: () => Date.parse("2026-12-25T18:00:00.000Z"),
 	});
 	const apps = createAppsService({ place: { dataDir: dir }, approve: async () => false, panel });
@@ -118,15 +116,6 @@ describe("GET /apps/v1/panel-ia", () => {
 		expect(data.suscripciones.map((s) => s.estado)).toEqual(["desconocida", "desconocida"]);
 	});
 
-	it("shows what Models counted of each model, and nothing when it cannot say", async () => {
-		const figures = [{ modelo: A, respuestas: 2, fallos: 1, ms: 900 }];
-		const call = await start(undefined, undefined, async () => figures);
-		expect(((await (await call()).json()) as PanelData).estadisticas).toEqual(figures);
-		server?.close();
-		const without = await start();
-		expect(((await (await without()).json()) as PanelData).estadisticas).toBeUndefined();
-	});
-
 	it("survives a change cut halfway", async () => {
 		const call = await start();
 		const { port } = (server as Server).address() as AddressInfo;
@@ -171,7 +160,8 @@ describe("the figures by the model list", () => {
 			join(dir, "chat-estado.json"),
 			JSON.stringify({ provider, model, tokens, window: 272_000 }),
 		);
-	const codexCall = () => start(undefined, async () => ({ codex }));
+	const openrouter = { estado: "conocida", usadas: 40, limite: 50, restantes: 10 };
+	const codexCall = () => start(undefined, async () => ({ codex, openrouter }));
 
 	it("gives Codex its week, the model and how full the conversation is", async () => {
 		state("openai-codex", "luna");
@@ -189,7 +179,7 @@ describe("the figures by the model list", () => {
 		expect(await chat(call)).toEqual({
 			automatico: true,
 			modelo: A,
-			cuota: { de: "OpenRouter gratis, hoy", usado: 38 },
+			cuota: { de: "OpenRouter gratis, hoy", usado: 80 },
 		});
 		state("nvidia", "x");
 		expect(((await chat(call)) as { cuota?: unknown }).cuota).toBeUndefined();

@@ -32,19 +32,6 @@ export interface Suscripcion {
 	ritmo?: { semana: number; adelantado: boolean };
 }
 
-export interface Estadistica {
-	modelo: string;
-	respuestas: number;
-	fallos: number;
-	ms: number;
-	entrada: number;
-	salida: number;
-	herramientas: number;
-	herramientasFalladas: number;
-	respaldo: number;
-	aMano: number;
-}
-
 export interface Chat {
 	automatico: boolean;
 	modelo?: string;
@@ -53,7 +40,6 @@ export interface Chat {
 }
 
 export interface Datos {
-	estadisticas?: Estadistica[];
 	suscripciones?: Suscripcion[];
 	cuotas: Cuenta[];
 	modelos: Modelo[];

@@ -106,6 +106,8 @@ describe("what Models is told of an answer", () => {
 				herramientasFalladas: 1,
 				respaldo: true,
 				automatico: true,
+				contexto: 65_000,
+				contextoTotal: 272_000,
 			},
 		});
 		expect(JSON.stringify(order)).not.toContain("private");

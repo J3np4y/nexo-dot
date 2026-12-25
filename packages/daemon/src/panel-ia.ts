@@ -42,24 +42,7 @@ export interface PanelOptions {
 	fetch?: typeof globalThis.fetch;
 	/** What Nexo Models reports of the subscription accounts; by default it is asked. */
 	subscriptions?: () => Promise<Record<string, unknown> | undefined>;
-	/** What Nexo Models counted per model; by default it is asked. */
-	statistics?: () => Promise<unknown>;
 	now?: () => number;
-}
-
-/** What Models counted of one model; numbers only. */
-export interface Estadistica {
-	modelo: string;
-	respuestas: number;
-	fallos: number;
-	/** Average duration. */
-	ms: number;
-	entrada: number;
-	salida: number;
-	herramientas: number;
-	herramientasFalladas: number;
-	respaldo: number;
-	aMano: number;
 }
 
 /** What goes next to the model list. */
@@ -83,8 +66,6 @@ export type CuentaSuscrita = { id: "codex" | "copilot"; nombre: string } & Suscr
 
 export interface PanelData {
 	suscripciones: CuentaSuscrita[];
-	/** Absent when Models cannot say. */
-	estadisticas?: Estadistica[];
 	cuotas: {
 		id: string;
 		nombre: string;
@@ -170,12 +151,17 @@ export function createPanel(options: PanelOptions) {
 
 	let subscribed: { at: number; value: Record<string, unknown> | undefined } | undefined;
 
-	async function subscriptions(): Promise<CuentaSuscrita[]> {
+	/** What Models says of every account's quota. */
+	async function reported(): Promise<Record<string, unknown> | undefined> {
 		if (!subscribed || now() - subscribed.at >= QUOTA_FRESH_MS) {
 			const ask = options.subscriptions ?? (async () => link?.quota());
 			subscribed = { at: now(), value: await ask().catch(() => undefined) };
 		}
-		const { value } = subscribed;
+		return subscribed.value;
+	}
+
+	async function subscriptions(): Promise<CuentaSuscrita[]> {
+		const value = await reported();
 		return (
 			[
 				["codex", "Codex (ChatGPT)"],
@@ -188,29 +174,25 @@ export function createPanel(options: PanelOptions) {
 		});
 	}
 
-	async function statistics(): Promise<Estadistica[] | undefined> {
-		const ask = options.statistics ?? (async () => link?.statistics());
-		const value = await ask().catch(() => undefined);
-		return Array.isArray(value) ? (value as Estadistica[]) : undefined;
-	}
-
 	async function quotaBehind(provider: string, model: string): Promise<ChatData["cuota"]> {
 		if (provider === "openai-codex") {
 			const codex = (await subscriptions()).find((s) => s.id === "codex");
 			if (codex?.estado !== "medida") return;
 			const week = codex.ventanas.find((w) => w.minutos === 10080);
 			if (!week) return;
+			const pace = ((await reported())?.codex as { ritmo?: Ritmo } | undefined)?.ritmo;
 			return {
 				de: "Codex, semana",
 				usado: week.usado,
-				adelantado: codex.ritmo?.adelantado ?? false,
+				adelantado: pace?.adelantado ?? codex.ritmo?.adelantado ?? false,
 				renueva: week.renueva,
 			};
 		}
 		if (provider !== "openrouter" || !freeKeys().includes(`${provider}/${model}`)) return;
-		const today = await openrouterQuota();
-		if (today.estado !== "medido" || today.limite <= 0) return;
-		return { de: "OpenRouter gratis, hoy", usado: Math.round((today.usadas * 100) / today.limite) };
+		const today = (await reported())?.openrouter as { usadas?: unknown; limite?: unknown } | undefined;
+		const { usadas, limite } = today ?? {};
+		if (typeof usadas !== "number" || typeof limite !== "number" || limite <= 0) return;
+		return { de: "OpenRouter gratis, hoy", usado: Math.round((usadas * 100) / limite) };
 	}
 
 	async function chat(): Promise<ChatData> {
@@ -263,11 +245,11 @@ export function createPanel(options: PanelOptions) {
 
 	async function models(): Promise<Pick<PanelData, "modelos" | "ultimo">> {
 		const saved = health(join(options.dataDir, "model-health.json"));
-		const preferences = readPreferences(options.dataDir);
 		const names = toolModels.names();
 		const keys = freeKeys();
 		for (const key of keys) link?.asideAt(key);
 		await link?.idle();
+		const preferences = readPreferences(options.dataDir);
 		const recent = (key: string) => {
 			const at = saved.failed[key];
 			return at && now() - Date.parse(at) < SET_ASIDE_MS ? at : undefined;
@@ -352,22 +334,15 @@ export function createPanel(options: PanelOptions) {
 			if (typeof modelo !== "string" || !freeKeys().includes(modelo)) return refuse(400, "not_free");
 			if (accion !== "fijar" && accion !== "vetar" && accion !== "quitar") return refuse(400, "bad_request");
 			setPreference(options.dataDir, modelo, accion);
+			link?.prefer(options.dataDir, modelo, accion);
 			return reply(res, 200, await models());
 		}
 		if (req.method !== "GET") return refuse(405, "method_not_allowed");
 		if (new URL(req.url ?? "", "http://dot").searchParams.get("vista") === "chat")
 			return reply(res, 200, await chat());
-		const [suscripciones, cuotas, estadisticas] = await Promise.all([
-			subscriptions(),
-			quotas(),
-			statistics(),
-		]);
-		reply(res, 200, {
-			suscripciones,
-			cuotas,
-			...(await models()),
-			...(estadisticas ? { estadisticas } : {}),
-		} satisfies PanelData);
+		link?.sharePreferences(options.dataDir);
+		const [suscripciones, cuotas] = await Promise.all([subscriptions(), quotas()]);
+		reply(res, 200, { suscripciones, cuotas, ...(await models()) } satisfies PanelData);
 	}
 
 	// Nothing awaits the handler: a request cut halfway or a file that cannot be written must not

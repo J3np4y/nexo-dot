@@ -1,7 +1,7 @@
 /**
  * Keeps what Nexo Models says of the subscription quota in Dot's data folder, for the engine to read
  * when a conversation starts. The daemon asks, not the engine: the engine runs isolated, with folders
- * of its own, where Codex's sign-in is not.
+ * of its own, where Codex's sign-in is not. Pins and vetoes are fetched at the same pace.
  */
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,6 +15,8 @@ export function keepSubscriptionQuota(dataDir: string): () => void {
 	const link = ModelsLink.find(dataDir, Date.now);
 	if (!link) return () => {};
 	const save = async () => {
+		// Also where the engine reads what was pinned or vetoed from another app.
+		void link.sharePreferences(dataDir);
 		const quota = await link.quota();
 		const { codex, copilot } = quota ?? {};
 		if (!codex && !copilot) return;

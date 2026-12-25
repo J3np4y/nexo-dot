@@ -65,6 +65,17 @@ export function setPreference(dataDir: string, key: string, action: Action): Pre
 	return next;
 }
 
+/** The pins and vetoes Models keeps for every app; who chooses the model stays Dot's. */
+export function takeShared(dataDir: string, reply: Record<string, unknown>): void {
+	if (!Array.isArray(reply.vetados)) return;
+	const { aMano } = readPreferences(dataDir);
+	write(join(dataDir, PREFERENCES_FILE), {
+		vetados: reply.vetados.filter((v): v is string => typeof v === "string"),
+		...(typeof reply.fijado === "string" ? { fijado: reply.fijado } : {}),
+		...(aMano ? { aMano: true } : {}),
+	});
+}
+
 /** «Automático» picked in the model list: Dot chooses again. */
 export function setAutomatic(dataDir: string): void {
 	const { aMano: _, ...rest } = readPreferences(dataDir);

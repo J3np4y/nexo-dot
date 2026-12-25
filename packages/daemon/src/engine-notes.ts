@@ -95,7 +95,10 @@ export default (pi) => {
 		}
 		const sum = (of) => answers.reduce((total, m) => total + (of(m.usage ?? {}) || 0), 0);
 		const bien = last.stopReason !== "error";
+		const usage = ctx.getContextUsage();
 		tell({
+			...(typeof usage?.tokens === "number" ? { contexto: usage.tokens } : {}),
+			...(typeof usage?.contextWindow === "number" ? { contextoTotal: usage.contextWindow } : {}),
 			proveedor: last.provider,
 			modelo: last.model,
 			bien,
