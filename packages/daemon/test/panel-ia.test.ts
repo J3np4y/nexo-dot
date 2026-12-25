@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppsService, modelOrder } from "../src/apps-service.ts";
 import { ModelHealth } from "../src/model-health.ts";
+import { openWindow } from "../src/models-link.ts";
 import { createPanel, type PanelData } from "../src/panel-ia.ts";
 import { readPreferences, setPreference } from "../src/preferencias.ts";
 
@@ -38,6 +39,7 @@ const codex = {
 async function start(
 	ask = vi.fn(async () => new Response(JSON.stringify(quota))),
 	subscriptions: () => Promise<Record<string, unknown> | undefined> = async () => undefined,
+	openWindow?: () => boolean,
 ) {
 	const panel = createPanel({
 		dataDir: dir,
@@ -51,6 +53,7 @@ async function start(
 		openrouterKey: async () => "clave-falsa",
 		fetch: ask as never,
 		subscriptions,
+		...(openWindow ? { openWindow } : {}),
 		now: () => Date.parse("2026-12-25T18:00:00.000Z"),
 	});
 	const apps = createAppsService({ place: { dataDir: dir }, approve: async () => false, panel });
@@ -220,5 +223,20 @@ describe("pinned and vetoed models", () => {
 		expect(picked.map((m) => m.id)).toEqual(["b"]);
 		const pinned = modelOrder(priced, { subscriptions: new Set(), fijado: "openrouter/b" });
 		expect(pinned.map((m) => m.id)).toEqual(["b", "a"]);
+	});
+});
+
+describe("the Models window", () => {
+	it("opens when installed and says when it is not", async () => {
+		const open = vi.fn(() => true);
+		const call = await start(undefined, undefined, open);
+		expect(await (await call({ accion: "ventana" })).json()).toEqual({ abierta: true });
+		expect(open).toHaveBeenCalledTimes(1);
+		open.mockReturnValue(false);
+		expect(await (await call({ accion: "ventana" })).json()).toEqual({ abierta: false });
+	});
+
+	it("is not found where nothing is installed", async () => {
+		expect(openWindow(dir)).toBe(false);
 	});
 });

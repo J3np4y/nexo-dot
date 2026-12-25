@@ -74,6 +74,10 @@ export const cargarChat = () => call<Chat>(undefined, "?vista=chat");
 /** Who chooses the model from now on, as picked in the list. */
 export const elegir = (accion: "automatico" | "a-mano") => call<unknown>({ accion });
 
+/** Asks Dot to open the Models window; false when it is not installed. */
+export const abrirVentana = () =>
+	call<{ abierta?: boolean }>({ accion: "ventana" }).then((r) => r.abierta === true);
+
 /** Pins or vetoes a free model; answers the new list. */
 export const cambiar = (modelo: string, accion: Accion) =>
 	call<Pick<Datos, "modelos" | "ultimo">>({ modelo, accion });

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { abrir, cerrar } from "../src/panel-ia/montar.tsx";
 import { Panel } from "../src/panel-ia/Panel.tsx";
-import "../src/panel-ia/montar.tsx";
 
 const datos = {
 	suscripciones: [
@@ -76,5 +76,23 @@ describe("Cuotas y modelos", () => {
 		document.querySelector(".header-menu-items")?.append(document.createElement("span"));
 		await new Promise((done) => setTimeout(done));
 		expect(screen.getAllByText("Cuotas y modelos")).toHaveLength(1);
+	});
+});
+
+describe("opening it from the menu", () => {
+	it("opens the Models window and no panel; without the window, the panel", async () => {
+		sessionStorage.setItem("nexo-dot-token", "clave-falsa");
+		let abierta = true;
+		const fetch = vi.fn(async (_url: string, init?: RequestInit) =>
+			respond(init?.method === "POST" ? { abierta } : datos),
+		);
+		vi.stubGlobal("fetch", fetch);
+		await act(() => abrir());
+		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(fetch.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ accion: "ventana" }));
+		abierta = false;
+		await act(() => abrir());
+		expect(await screen.findByRole("dialog")).toBeTruthy();
+		act(() => cerrar());
 	});
 });
