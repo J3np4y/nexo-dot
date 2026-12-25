@@ -28,7 +28,17 @@ afterEach(() => {
 
 const quota = { data: { free_model_daily_requests: { used: 19, limit: 50, remaining: 31 } } };
 
-async function start(ask = vi.fn(async () => new Response(JSON.stringify(quota)))) {
+const codex = {
+	estado: "medida",
+	plan: "plus",
+	agotada: false,
+	ventanas: [{ minutos: 10080, usado: 57, renueva: "2026-12-27T18:00:00.000Z" }],
+};
+
+async function start(
+	ask = vi.fn(async () => new Response(JSON.stringify(quota))),
+	subscriptions: () => Promise<Record<string, unknown> | undefined> = async () => undefined,
+) {
 	const panel = createPanel({
 		dataDir: dir,
 		agentHome: join(dir, "agent"),
@@ -40,6 +50,8 @@ async function start(ask = vi.fn(async () => new Response(JSON.stringify(quota))
 		],
 		openrouterKey: async () => "clave-falsa",
 		fetch: ask as never,
+		subscriptions,
+		now: () => Date.parse("2026-12-25T18:00:00.000Z"),
 	});
 	const apps = createAppsService({ place: { dataDir: dir }, approve: async () => false, panel });
 	server = createServer((req, res) => void apps(req, res));
@@ -80,6 +92,25 @@ describe("GET /apps/v1/panel-ia", () => {
 		const call = await start(vi.fn(async () => new Response("no", { status: 500 })));
 		const data = (await (await call()).json()) as PanelData;
 		expect(data.cuotas[0]?.cuota).toEqual({ estado: "no-disponible" });
+	});
+
+	it("shows what Models measured of each subscription, and unknown for the rest", async () => {
+		const call = await start(undefined, async () => ({
+			codex,
+			copilot: { estado: "desconocida", motivo: "sin-lectura" },
+		}));
+		const data = (await (await call()).json()) as PanelData;
+		expect(data.suscripciones).toEqual([
+			// Two days of the week left: 71 % gone, 57 % used.
+			{ id: "codex", nombre: "Codex (ChatGPT)", ...codex, ritmo: { semana: 71, adelantado: false } },
+			{ id: "copilot", nombre: "Copilot", estado: "desconocida", motivo: "sin-lectura" },
+		]);
+	});
+
+	it("says unknown when Models cannot be asked", async () => {
+		const call = await start();
+		const data = (await (await call()).json()) as PanelData;
+		expect(data.suscripciones.map((s) => s.estado)).toEqual(["desconocida", "desconocida"]);
 	});
 
 	it("survives a change cut halfway", async () => {

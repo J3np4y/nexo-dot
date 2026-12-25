@@ -5,6 +5,17 @@ import { Panel } from "../src/panel-ia/Panel.tsx";
 import "../src/panel-ia/montar.tsx";
 
 const datos = {
+	suscripciones: [
+		{
+			id: "codex",
+			nombre: "Codex (ChatGPT)",
+			estado: "medida",
+			agotada: false,
+			ventanas: [{ minutos: 10080, usado: 57, renueva: "2026-12-27T18:00:00Z" }],
+			ritmo: { semana: 71, adelantado: false },
+		},
+		{ id: "copilot", nombre: "Copilot", estado: "desconocida", motivo: "sin-lectura" },
+	],
 	cuotas: [
 		{
 			id: "openrouter",
@@ -26,7 +37,7 @@ afterEach(() => {
 });
 
 describe("Cuotas y modelos", () => {
-	it("says what is measured, estimated and unknown, and that subscriptions are not connected", async () => {
+	it("says what is measured, estimated and unknown, subscriptions included", async () => {
 		sessionStorage.setItem("nexo-dot-token", "clave-falsa");
 		vi.stubGlobal(
 			"fetch",
@@ -36,7 +47,10 @@ describe("Cuotas y modelos", () => {
 		expect(await screen.findByText("31 de 50")).toBeTruthy();
 		expect(screen.getByText("Este proveedor no dice cuánto queda.")).toBeTruthy();
 		expect(screen.getByText(/4 peticiones, 1 sin respuesta/)).toBeTruthy();
-		expect(screen.getAllByText("Sin conectar")).toHaveLength(3);
+		expect(screen.getByText("Semana: 57 % usado")).toBeTruthy();
+		expect(document.body.textContent).toContain("Ha pasado el 71 % de la semana: vas por debajo del ritmo.");
+		expect(screen.getByText("Nexo Models todavía no sabe leer esta cuota.")).toBeTruthy();
+		expect(screen.getAllByText("Sin conectar")).toHaveLength(1);
 		expect(document.body.textContent).not.toContain("clave-falsa");
 	});
 

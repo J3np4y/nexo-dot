@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { SET_ASIDE_MS } from "./model-health.ts";
 import { ModelsLink } from "./models-link.ts";
 import { dayOf, readCounts, readPreferences, setPreference } from "./preferencias.ts";
+import { leerSuscripcion, type Ritmo, ritmoSemanal, type Suscripcion } from "./ritmo.ts";
 import { ToolModels } from "./tool-models.ts";
 
 export const PANEL_PATH = "panel-ia";
@@ -18,7 +19,7 @@ const QUOTA_FRESH_MS = 60_000;
 const ASK_MS = 8000;
 const MAX_BODY = 4096;
 const DAY = 24 * 60 * 60 * 1000;
-/** Accounts paid by subscription: shown apart, not connected yet. */
+/** Accounts paid by subscription: shown apart, never among the ones with a key. */
 const SUBSCRIPTIONS = new Set(["anthropic", "openai-codex", "github-copilot"]);
 
 export interface PanelOptions {
@@ -31,6 +32,8 @@ export interface PanelOptions {
 	/** The key Dot already uses for OpenRouter; it never leaves the daemon. */
 	openrouterKey(): Promise<string | undefined>;
 	fetch?: typeof globalThis.fetch;
+	/** What Nexo Models reports of the subscription accounts; by default it is asked. */
+	subscriptions?: () => Promise<Record<string, unknown> | undefined>;
 	now?: () => number;
 }
 
@@ -38,7 +41,13 @@ export type Quota =
 	| { estado: "medido"; usadas: number; limite: number; restantes: number; consultado: string }
 	| { estado: "sin-cuenta" | "no-disponible" };
 
+export type CuentaSuscrita = { id: "codex" | "copilot"; nombre: string } & Suscripcion & {
+		/** Dot's own sum, from the measured weekly window. */
+		ritmo?: Ritmo;
+	};
+
 export interface PanelData {
+	suscripciones: CuentaSuscrita[];
 	cuotas: {
 		id: string;
 		nombre: string;
@@ -120,6 +129,26 @@ export function createPanel(options: PanelOptions) {
 		}
 		quota = { at: now(), value };
 		return value;
+	}
+
+	let subscribed: { at: number; value: Record<string, unknown> | undefined } | undefined;
+
+	async function subscriptions(): Promise<CuentaSuscrita[]> {
+		if (!subscribed || now() - subscribed.at >= QUOTA_FRESH_MS) {
+			const ask = options.subscriptions ?? (async () => link?.quota());
+			subscribed = { at: now(), value: await ask().catch(() => undefined) };
+		}
+		const { value } = subscribed;
+		return (
+			[
+				["codex", "Codex (ChatGPT)"],
+				["copilot", "Copilot"],
+			] as const
+		).map(([id, nombre]) => {
+			const read = leerSuscripcion(value?.[id]);
+			const ritmo = read.estado === "medida" ? ritmoSemanal(read.ventanas, now()) : undefined;
+			return { id, nombre, ...read, ...(ritmo ? { ritmo } : {}) };
+		});
 	}
 
 	async function quotas(): Promise<PanelData["cuotas"]> {
@@ -237,7 +266,8 @@ export function createPanel(options: PanelOptions) {
 			return reply(res, 200, await models());
 		}
 		if (req.method !== "GET") return refuse(405, "method_not_allowed");
-		reply(res, 200, { cuotas: await quotas(), ...(await models()) } satisfies PanelData);
+		const [suscripciones, cuotas] = await Promise.all([subscriptions(), quotas()]);
+		reply(res, 200, { suscripciones, cuotas, ...(await models()) } satisfies PanelData);
 	}
 
 	// Nothing awaits the handler: a request cut halfway or a file that cannot be written must not

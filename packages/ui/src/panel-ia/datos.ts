@@ -22,7 +22,18 @@ export interface Modelo {
 	vetado: boolean;
 }
 
+export interface Suscripcion {
+	id: string;
+	nombre: string;
+	estado: "medida" | "desconocida";
+	motivo?: string;
+	agotada?: boolean;
+	ventanas?: { minutos: number; usado: number; renueva: string }[];
+	ritmo?: { semana: number; adelantado: boolean };
+}
+
 export interface Datos {
+	suscripciones?: Suscripcion[];
 	cuotas: Cuenta[];
 	modelos: Modelo[];
 	ultimo?: string;
