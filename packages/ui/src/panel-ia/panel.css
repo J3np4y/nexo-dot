@@ -142,16 +142,37 @@
 	opacity: 0.6;
 }
 
-/* By the model list. */
-.ia-chat {
-	display: inline-flex;
+/* By the model list: the ring beside the model name, the context bar at the far end of the row. */
+.model-picker:has(.ia-chat) {
+	display: flex;
+	align-self: stretch;
 	align-items: center;
-	gap: 8px;
+	/* The empty part of the row is not the picker: a click there closes its list. */
+	pointer-events: none;
+}
+
+.model-picker:has(.ia-chat) > * {
+	pointer-events: auto;
+}
+
+.model-picker:has(.ia-chat) .model-chip {
+	min-width: 0;
+}
+
+.model-picker > .ia-chat {
+	display: flex;
+	flex: 1 0 auto;
+	align-items: center;
 	margin-left: 8px;
-	vertical-align: middle;
+	pointer-events: none;
+}
+
+.ia-chat > * {
+	pointer-events: auto;
 }
 
 .ia-ring {
+	flex: none;
 	width: 16px;
 	height: 16px;
 	border-radius: 50%;
@@ -169,13 +190,17 @@
 	border: 1px dashed var(--muted);
 }
 
+/* A thin track inside a taller invisible border, so it is easy to point at. */
 .ia-context {
-	display: inline-block;
-	width: 44px;
-	height: 4px;
+	box-sizing: content-box;
+	flex: none;
+	width: 24px;
+	height: 3px;
+	margin-left: auto;
 	overflow: hidden;
-	border-radius: var(--nexo-radius-pill);
-	background: var(--line);
+	border: solid transparent;
+	border-width: 9px 0 9px 10px;
+	background: var(--line) padding-box;
 }
 
 .ia-context > i {
@@ -190,11 +215,17 @@
 
 .model-chip-name[data-ia-auto] {
 	font-size: 0;
+	line-height: 0;
 }
 
+/* A block of its own, or a long name would be cut without its ellipsis. */
 .model-chip-name[data-ia-auto]::after {
 	content: attr(data-ia-auto);
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	font-size: 12px;
+	line-height: 18px;
 }
 
 .model-popover .ia-auto {
