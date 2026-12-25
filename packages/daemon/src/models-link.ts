@@ -30,6 +30,17 @@ export function findModels(from: string): string | undefined {
 	}
 }
 
+/** Opens the Models window installed beside Models; false if there is none. */
+export function openWindow(from: string): boolean {
+	const models = findModels(from);
+	const exe = models && join(models, "..", "models-ventana", "NexoModels.exe");
+	if (!exe || !existsSync(exe)) return false;
+	const child = spawn(exe, [], { cwd: dirname(exe), detached: true, stdio: "ignore" });
+	child.on("error", () => {});
+	child.unref();
+	return true;
+}
+
 /** One order to Models; undefined if it could not be run or did not answer well in time. */
 function run(dir: string, order: object, timeout = TIMEOUT_MS): Promise<Record<string, unknown> | undefined> {
 	return new Promise((done) => {

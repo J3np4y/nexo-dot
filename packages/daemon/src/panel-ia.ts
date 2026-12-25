@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { CHAT_STATE_FILE } from "./engine-notes.ts";
 import { SET_ASIDE_MS } from "./model-health.ts";
-import { ModelsLink } from "./models-link.ts";
+import { ModelsLink, openWindow } from "./models-link.ts";
 import {
 	dayOf,
 	noteHandPick,
@@ -43,6 +43,8 @@ export interface PanelOptions {
 	/** What Nexo Models reports of the subscription accounts; by default it is asked. */
 	subscriptions?: () => Promise<Record<string, unknown> | undefined>;
 	now?: () => number;
+	/** Opens the Models window; by default, the one installed beside Models. */
+	openWindow?: () => boolean;
 }
 
 /** What goes next to the model list. */
@@ -195,7 +197,14 @@ export function createPanel(options: PanelOptions) {
 		return { de: "OpenRouter gratis, hoy", usado: Math.round((usadas * 100) / limite) };
 	}
 
+	let sharedAt = 0;
+
 	async function chat(): Promise<ChatData> {
+		// Pins and vetoes made in the Models window reach Dot here, within a minute.
+		if (now() - sharedAt >= QUOTA_FRESH_MS) {
+			sharedAt = now();
+			link?.sharePreferences(options.dataDir);
+		}
 		const automatico = !readPreferences(options.dataDir).aMano;
 		let state: Record<string, unknown> = {};
 		try {
@@ -324,6 +333,10 @@ export function createPanel(options: PanelOptions) {
 				return refuse(400, "bad_request");
 			}
 			const { modelo, accion } = body;
+			if (accion === "ventana") {
+				const open = options.openWindow ?? (() => openWindow(options.dataDir));
+				return reply(res, 200, { abierta: open() });
+			}
 			// Picked in the model list: who chooses from now on.
 			if (accion === "automatico" || accion === "a-mano") {
 				if (accion === "automatico") setAutomatic(options.dataDir);

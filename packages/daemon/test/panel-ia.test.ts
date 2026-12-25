@@ -6,11 +6,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppsService, modelOrder } from "../src/apps-service.ts";
 import { ModelHealth } from "../src/model-health.ts";
+import { openWindow } from "../src/models-link.ts";
 import { createPanel, type PanelData } from "../src/panel-ia.ts";
 import { readPreferences, setPreference } from "../src/preferencias.ts";
 
 const A = "openrouter/a:free";
 const B = "openrouter/b:free";
+const NOW = Date.parse("2026-12-25T18:00:00.000Z");
 let dir: string;
 let server: Server | undefined;
 
@@ -38,6 +40,7 @@ const codex = {
 async function start(
 	ask = vi.fn(async () => new Response(JSON.stringify(quota))),
 	subscriptions: () => Promise<Record<string, unknown> | undefined> = async () => undefined,
+	openWindow?: () => boolean,
 ) {
 	const panel = createPanel({
 		dataDir: dir,
@@ -51,7 +54,8 @@ async function start(
 		openrouterKey: async () => "clave-falsa",
 		fetch: ask as never,
 		subscriptions,
-		now: () => Date.parse("2026-12-25T18:00:00.000Z"),
+		...(openWindow ? { openWindow } : {}),
+		now: () => NOW,
 	});
 	const apps = createAppsService({ place: { dataDir: dir }, approve: async () => false, panel });
 	server = createServer((req, res) => void apps(req, res));
@@ -74,7 +78,8 @@ describe("GET /apps/v1/panel-ia", () => {
 	});
 
 	it("measures OpenRouter, counts Dot's requests and never sends the key", async () => {
-		const health = new ModelHealth(join(dir, "model-health.json"));
+		// Noted on the same day the panel reads.
+		const health = new ModelHealth(join(dir, "model-health.json"), () => NOW);
 		health.answered(A);
 		health.failed(B);
 		health.accountFailed(B);
@@ -220,5 +225,20 @@ describe("pinned and vetoed models", () => {
 		expect(picked.map((m) => m.id)).toEqual(["b"]);
 		const pinned = modelOrder(priced, { subscriptions: new Set(), fijado: "openrouter/b" });
 		expect(pinned.map((m) => m.id)).toEqual(["b", "a"]);
+	});
+});
+
+describe("the Models window", () => {
+	it("opens when installed and says when it is not", async () => {
+		const open = vi.fn(() => true);
+		const call = await start(undefined, undefined, open);
+		expect(await (await call({ accion: "ventana" })).json()).toEqual({ abierta: true });
+		expect(open).toHaveBeenCalledTimes(1);
+		open.mockReturnValue(false);
+		expect(await (await call({ accion: "ventana" })).json()).toEqual({ abierta: false });
+	});
+
+	it("is not found where nothing is installed", async () => {
+		expect(openWindow(dir)).toBe(false);
 	});
 });

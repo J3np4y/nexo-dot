@@ -3,6 +3,7 @@
  * like `menu-esc.ts`, so the original app's files stay as they are.
  */
 import { createRoot, type Root } from "react-dom/client";
+import { abrirVentana } from "./datos.ts";
 import { Panel } from "./Panel.tsx";
 import "./panel.css";
 import "./chat.ts";
@@ -18,7 +19,9 @@ export function cerrar(): void {
 	host = undefined;
 }
 
-export function abrir(): void {
+/** The Models window if it is installed; otherwise the panel. */
+export async function abrir(): Promise<void> {
+	if (await abrirVentana().catch(() => false)) return;
 	if (host) return;
 	host = document.createElement("div");
 	document.body.append(host);
