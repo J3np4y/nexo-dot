@@ -137,6 +137,14 @@ describe("ModelHealth with Nexo Models", () => {
 		expect(n.notes()).toEqual([note("openrouter/c:free", true)]);
 	});
 
+	it("tells of the models OpenRouter names with a tilde", async () => {
+		const n = nexo();
+		const health = new ModelHealth(n.file, now);
+		health.answered("openrouter/~a/b-latest:free");
+		await health.idle();
+		expect(n.notes()).toEqual([note("openrouter/~a/b-latest:free", true)]);
+	});
+
 	it("never tells or asks about subscription accounts", async () => {
 		const n = nexo();
 		const health = new ModelHealth(n.file, now);
