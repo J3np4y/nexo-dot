@@ -167,7 +167,7 @@
 	pointer-events: none;
 }
 
-.ia-chat > * {
+.model-picker > .ia-chat > * {
 	pointer-events: auto;
 }
 
