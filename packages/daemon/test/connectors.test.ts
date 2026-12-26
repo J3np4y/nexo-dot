@@ -40,7 +40,7 @@ describe("connectors catalog", () => {
 		}
 	});
 
-	it("runs Nexo World's nexo-apps server from the shared Nexo folder, with open_app needing approval", () => {
+	it("runs Nexo's nexo-apps server from the shared Nexo folder, with open_app needing approval", () => {
 		const entry = CATALOG.find((e) => e.id === "nexo-apps");
 		expect(entry).toMatchObject({
 			name: "Nexo Apps",

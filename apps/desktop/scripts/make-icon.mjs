@@ -67,7 +67,7 @@ const linuxGlyphs = {
 const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><title>Nexo Dot</title>${glyph({}).replaceAll("#000", "#f7b733")}</svg>\n`;
 
 // ---------- App icon ----------
-// The Nexo Dot icon (Nexo World, by Jenpay) already carries its own frame, so it fills the canvas.
+// The Nexo Dot icon (Nexo, by Jenpay) already carries its own frame, so it fills the canvas.
 const art = readFileSync(brand("nexo-dot-source.png")).toString("base64");
 const appIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 	<image href="data:image/png;base64,${art}" x="0" y="0" width="1024" height="1024"/>

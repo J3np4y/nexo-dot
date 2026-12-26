@@ -1,7 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
 /**
- * How opaque the desktop panel's glass is (Nexo World rule 9), as a percent. The OS blurs the
+ * How opaque the desktop panel's glass is (Nexo rule 9), as a percent. The OS blurs the
  * desktop behind the window; this sets how much of the background tint covers it. At 0 the
  * blur goes too, so the panel is fully clear. Kept in this window's storage.
  */

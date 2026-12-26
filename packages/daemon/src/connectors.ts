@@ -338,14 +338,14 @@ export const CATALOG: readonly CatalogEntry[] = [
 		},
 	},
 	{
-		// Nexo World's own server (nexo-core/paquetes/mcp-apps): the shared app registry, so "open Wave"
+		// Nexo's own server (nexo-core/paquetes/mcp-apps): the shared app registry, so "open Wave"
 		// needs no search. It only opens what the registry declares; open_app asks first like any action.
 		id: "nexo-apps",
 		name: "Nexo Apps",
 		server: { command: "node", args: [NEXO_APPS_SERVER] },
 		oauth: false,
 		reads:
-			"See the Nexo World apps, what each one can do, and which are open; read what a paired app shows (Hydra's last error, diff and log).",
+			"See the Nexo apps, what each one can do, and which are open; read what a paired app shows (Hydra's last error, diff and log).",
 		sends:
 			"Open a Nexo app, optionally with one of its actions (open a repo in Hydra, a mood in Wave), after you approve it.",
 		readOnlyTools: ["list_apps", "running_apps", "inspect_app"],

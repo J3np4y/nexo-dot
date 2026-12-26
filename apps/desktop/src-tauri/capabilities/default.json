@@ -58,7 +58,7 @@
 		},
 		{
 			"identifier": "temas",
-			"description": "Temas compartidos de Nexo World (@nexo/theme): leer, guardar y vigilar la carpeta común de temas; su alcance lo da setup (temas.rs), no este archivo.",
+			"description": "Temas compartidos de Nexo (@nexo/theme): leer, guardar y vigilar la carpeta común de temas; su alcance lo da setup (temas.rs), no este archivo.",
 			"windows": ["panel"],
 			"permissions": [
 				"fs:allow-read-dir",

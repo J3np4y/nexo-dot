@@ -6,7 +6,7 @@
 
 <p><strong>Un asistente personal que vive en tu escritorio, recuerda lo importante y puede usar tu ordenador por ti.</strong></p>
 
-<p><em>Parte de <strong>Nexo World</strong> · by Jenpay</em></p>
+<p><em>Parte de <strong>Nexo</strong> · by Jenpay</em></p>
 
 </div>
 
@@ -47,12 +47,12 @@ Navegador (misma UI React) ────────┘                         �
 | `apps/desktop` | App de escritorio Tauri 2 (Rust): panel, bandeja, atajo, control del equipo (la cara flotante es ahora la Mascota) |
 | `docs/` | Diseño técnico (`design.md`), instalación y pruebas por plataforma |
 
-Los estilos usan los tokens comunes de Nexo World (`packages/ui/src/nexo-tokens.css`):
+Los estilos usan los tokens comunes de Nexo (`packages/ui/src/nexo-tokens.css`):
 cada app comparte la base y tiene su propio acento. El de Nexo Dot es ámbar.
 
 ## Stack
 
-Sigue el [stack común de Nexo World](../nexo-core/reglas/stack.md). Excepciones de Dot:
+Sigue el [stack común de Nexo](../nexo-core/reglas/stack.md). Excepciones de Dot:
 
 - **Ventana:** un panel flotante, sin la barra de la plantilla común.
 - **Plataformas:** solo se empaqueta y prueba en Windows.
@@ -90,4 +90,4 @@ Nexo Dot es un fork de
 [gentle-dot](https://github.com/Gentleman-Programming/gentle-dot), de Gentleman
 Programming, publicado bajo licencia MIT. El aviso original se conserva en
 [LICENSE](LICENSE). Nexo Dot no está afiliado ni respaldado por Gentleman
-Programming. Nombre, marca, iconos e interfaz son propios de Nexo World (Jenpay).
+Programming. Nombre, marca, iconos e interfaz son propios de Nexo (Jenpay).
