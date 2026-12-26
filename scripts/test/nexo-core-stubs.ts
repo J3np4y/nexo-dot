@@ -1,6 +1,6 @@
 /**
  * Stand-ins for nexo-core's packages, used only when nexo-core is not next to this repo (CI: it is
- * private and this repo is not). Enough for the daemon to load and start with an empty Nexo World:
+ * private and this repo is not). Enough for the daemon to load and start with an empty Nexo folder:
  * no apps, no shared keyring, no Mascota. The real packages are tested in nexo-core.
  */
 

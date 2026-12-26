@@ -1,4 +1,4 @@
-//! Temas compartidos de Nexo World (@nexo/theme): la carpeta común `<raíz de Nexo>/datos/themes`.
+//! Temas compartidos de Nexo (@nexo/theme): la carpeta común `<raíz de Nexo>/datos/themes`.
 //! La raíz se calcula al arrancar, nunca se escribe a mano, para que Nexo siga siendo portable
 //! (regla «Datos» de nexo-core/reglas/stack.md). Misma lógica que `raiz_nexo()` de la plantilla
 //! nexo-app y que `buscarRaizNexo` de @nexo/theme.

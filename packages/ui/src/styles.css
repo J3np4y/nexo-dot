@@ -1,9 +1,9 @@
 @import "@nexo/tokens.css";
 @import "./dot-tokens.css";
 
-/* Nexo Dot styles on the Nexo World tokens. Dark only. */
+/* Nexo Dot styles on the Nexo tokens. Dark only. */
 :root {
-	/* Nexo World tokens (nexo-core/diseno/tokens.css + dot-tokens.css); the names below are the ones this UI uses. */
+	/* Nexo tokens (nexo-core/diseno/tokens.css + dot-tokens.css); the names below are the ones this UI uses. */
 	--bg: var(--nexo-bg);
 	--bg-glass: var(--nexo-bg-glass);
 	--surface: var(--nexo-surface);
@@ -24,7 +24,7 @@
 	--red: var(--nexo-danger);
 	--yellow: var(--nexo-warning);
 	--amber: var(--nexo-attention);
-	/* "Needs you" (rim and badge, S9): Nexo World's cyan, so it stands out from the Dot's amber. */
+	/* "Needs you" (rim and badge, S9): Nexo's cyan, so it stands out from the Dot's amber. */
 	--call: var(--nexo-app-world);
 	--radius-sm: var(--nexo-radius-sm);
 	--radius-md: var(--nexo-radius-md);
@@ -532,7 +532,7 @@ textarea:focus {
 	position: relative;
 }
 
-/* Translucent panel (Nexo World rule 9): the OS blurs the desktop behind the window
+/* Translucent panel (Nexo rule 9): the OS blurs the desktop behind the window
    (Acrylic on Windows 11) and the page only tints it. */
 .chat-panel {
 	background: var(--nexo-glass-window);

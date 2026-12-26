@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 import { es } from "./src/i18n/es.ts";
 import { traducir } from "./src/i18n/traducir.ts";
 
-// Tokens comunes de Nexo World: nexo-core está junto a nexo-dot en proyectos/.
+// Tokens comunes de Nexo: nexo-core está junto a nexo-dot en proyectos/.
 const diseno = fileURLToPath(new URL("../../../nexo-core/diseno/", import.meta.url));
 const theme = new URL("node_modules/@nexo/theme", import.meta.url);
 
