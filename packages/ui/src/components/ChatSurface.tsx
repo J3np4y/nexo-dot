@@ -20,7 +20,6 @@ import {
 	CollapseIcon,
 	ConnectorsIcon,
 	ConversationsIcon,
-	DotGlyph,
 	ExpandIcon,
 	MinusIcon,
 	MoreIcon,
@@ -186,7 +185,9 @@ export function ChatSurface({
 				<header className="chat-header" data-tauri-drag-region={variant === "panel" ? "" : undefined}>
 					<span className={`state-dot state-${state.agentState}`} aria-hidden="true" />
 					<h1 className="assistant-name">
-						<DotGlyph />
+						{/* NEXO: logo nuevo de Nexo Dot — ver docs/cambios-sobre-gentle-dot.md */}
+						<img className="dot-glyph" src="/favicon.svg" width="18" height="18" alt="" />
+						{/* NEXO: fin */}
 						<span className="gradient-text">Nexo Dot</span>
 					</h1>
 					{conversations ? (
