@@ -1,1 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><title>Nexo Dot</title><g opacity="1" fill="none" stroke="#f7b733" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.5L15 3.5Q16.5 3.5 16.5 5L16.5 13Q16.5 14.5 15 14.5L3 14.5Q1.5 14.5 1.5 13L1.5 5Q1.5 3.5 3 3.5"/><path d="M5 7.5L8 9.5L5 11.5"/><path d="M9.5 11.5L13 11.5"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 384">
+<style>.a16{display:none}@media (max-width:16px) and (max-height:16px){.a24{display:none}.a16{display:inline}}</style>
+<g class="a24">
+<rect x="4" y="4" width="376" height="376" rx="83" fill="#687989"/>
+<rect x="14" y="14" width="356" height="356" rx="73" fill="#1d2934"/>
+<g fill="#f2ca75">
+<polygon points="91.5147,116.4853 167.5147,192.4853 184.4853,175.5147 108.4853,99.5147"/>
+<polygon points="167.5147,175.5147 91.5147,251.5147 108.4853,268.4853 184.4853,192.4853"/>
+<circle cx="100" cy="108" r="12"/>
+<circle cx="176" cy="184" r="12"/>
+<circle cx="100" cy="260" r="12"/>
+<polygon points="208.0000,272.0000 288.0000,272.0000 288.0000,248.0000 208.0000,248.0000"/>
+<circle cx="208" cy="260" r="12"/>
+<circle cx="288" cy="260" r="12"/>
+</g>
+</g>
+<g class="a16">
+<rect x="4" y="4" width="376" height="376" rx="83" fill="#687989"/>
+<rect x="19" y="19" width="346" height="346" rx="68" fill="#1d2934"/>
+<g fill="#f2ca75">
+<polygon points="89.3934,118.6066 165.3934,194.6066 186.6066,173.3934 110.6066,97.3934"/>
+<polygon points="165.3934,173.3934 89.3934,249.3934 110.6066,270.6066 186.6066,194.6066"/>
+<circle cx="100" cy="108" r="15"/>
+<circle cx="176" cy="184" r="15"/>
+<circle cx="100" cy="260" r="15"/>
+<polygon points="208.0000,275.0000 288.0000,275.0000 288.0000,245.0000 208.0000,245.0000"/>
+<circle cx="208" cy="260" r="15"/>
+<circle cx="288" cy="260" r="15"/>
+</g>
+</g>
+</svg>

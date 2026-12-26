@@ -105,3 +105,10 @@ await render(appIcon, 1024, path("../src-tauri/icons/source.png"));
 writeFileSync(path("../../../packages/ui/public/favicon.svg"), favicon);
 await render(favicon, 64, path("../../../packages/ui/public/favicon.png"));
 await browser.close();
+
+// NEXO: el icono aprobado no sale del glifo: se copia tal cual — ver docs/cambios-sobre-gentle-dot.md
+const { copyFileSync } = await import("node:fs");
+copyFileSync(brand("nexo-dot-source.png"), path("../src-tauri/icons/source.png"));
+copyFileSync(brand("nexo-dot-favicon.svg"), path("../../../packages/ui/public/favicon.svg"));
+copyFileSync(brand("nexo-dot-favicon.png"), path("../../../packages/ui/public/favicon.png"));
+// NEXO: fin

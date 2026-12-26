@@ -25,6 +25,8 @@ verlos, `git diff upstream/main -- <archivo>`.
 | `apps/desktop/src-tauri/src/shell.rs` | `set_panel_fullscreen`, al restaurar | evita que el panel crezca | ponerlo tras el `set_frame` que restaura; si el original ya lo arregla, quitarlo |
 | `apps/desktop/src-tauri/src/shell.rs` | `setup`, tras `app.manage(Shell ...)` | recupera el sitio guardado | ponerlo después de crear `Shell` y antes de abrir el panel |
 | `apps/desktop/src-tauri/src/shell.rs` | `RunEvent::Exit` | guarda el sitio al salir | ponerlo al principio de la salida |
+| `apps/desktop/scripts/make-icon.mjs` | al final | copia el icono aprobado sobre lo que dibuja el script (menos los de estado de la bandeja) | dejar el bloque al final |
+| `packages/ui/src/components/ChatSurface.tsx` | cabecera `assistant-name` | logo nuevo en vez de `DotGlyph` (y se quita su import) | volver a poner el `<img>` |
 | `packages/daemon/src/bridge.ts` | imports | importa `orden-en-chat.ts` | conservar la línea |
 | `packages/daemon/src/bridge.ts` | `startPrompt`, tras la respuesta del motor | enseña en el chat la orden hecha sin IA | ponerlo donde se lea `handled`; si el original ya enseña esos mensajes, quitarlo |
 
