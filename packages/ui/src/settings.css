@@ -43,3 +43,27 @@
 	margin: 6px 0;
 	font-size: 12px;
 }
+
+/* «Acerca de»: último bloque de los ajustes. */
+.acerca {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding-top: 6px;
+}
+
+.acerca p {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.6;
+	color: var(--nexo-text);
+}
+
+.acerca .acerca-nombre {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.acerca .acerca-autor {
+	color: var(--nexo-text-muted);
+}

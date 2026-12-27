@@ -179,6 +179,7 @@ describe("the Settings screen (S33.1)", () => {
 	it("opens from a gear in the desktop panel header", async () => {
 		const settings = await openSettings();
 		expect(settings).toHaveTextContent("Keyboard shortcut");
+		expect(settings).toHaveTextContent(/Acerca deNexo DotVersión \d+\.\d+.*Jenpay, 2026$/);
 		expect(await screen.findByText("⌥ Space")).toBeInTheDocument();
 		await userEvent.click(screen.getByRole("button", { name: "Close settings" }));
 		expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
