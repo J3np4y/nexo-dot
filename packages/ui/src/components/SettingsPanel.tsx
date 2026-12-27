@@ -14,6 +14,7 @@ import {
 import { chosenVoice, setChosenVoice } from "../speech.ts";
 import { setVoiceLanguage, VOICE_LANGUAGES, voiceLanguage } from "../voice-language.ts";
 import { OPACITY_MAX, OPACITY_MIN, setWindowOpacity, windowOpacity } from "../window-opacity.ts";
+import { AcercaDe } from "./AcercaDe.tsx";
 import "../settings.css";
 
 type Status =
@@ -335,6 +336,11 @@ export function SettingsPanel({ close }: { close: () => void }) {
 						</option>
 					))}
 				</select>
+			</section>
+
+			<section className="provider-section" aria-labelledby="settings-acerca">
+				<h3 id="settings-acerca">Acerca de</h3>
+				<AcercaDe />
 			</section>
 		</section>
 	);

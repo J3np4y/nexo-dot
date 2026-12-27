@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
@@ -8,6 +8,7 @@ import { traducir } from "./src/i18n/traducir.ts";
 // Tokens comunes de Nexo: nexo-core está junto a nexo-dot en proyectos/.
 const diseno = fileURLToPath(new URL("../../../nexo-core/diseno/", import.meta.url));
 const theme = new URL("node_modules/@nexo/theme", import.meta.url);
+const { version } = JSON.parse(readFileSync(new URL("package.json", import.meta.url), "utf8"));
 
 // Los tests pueden correr sin los repos vecinos (la CI solo descarga este): lo demás no.
 export default defineConfig(({ mode }) => {
@@ -16,6 +17,8 @@ export default defineConfig(({ mode }) => {
 	return {
 		plugins: [traducir(es), react()],
 		base: "./",
+		// La que cuenta el instalador de Nexo, o la de package.json.
+		define: { __APP_VERSION__: JSON.stringify(process.env.NEXO_VERSION || version) },
 		// @nexo/theme llega enlazado (link:): dedupe hace que use el React de la app, y fs.allow deja
 		// a Vite servir sus archivos, que están fuera de esta carpeta.
 		resolve: { alias: { "@nexo/tokens.css": `${diseno}tokens.css` }, dedupe: ["react", "react-dom"] },
